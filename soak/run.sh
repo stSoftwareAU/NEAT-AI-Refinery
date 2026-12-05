@@ -19,9 +19,6 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-echo "Refinery production soak"
-echo "========================"
-
 if [ -f "$HOME/.cargo/env" ]; then
   # shellcheck disable=SC1091
   source "$HOME/.cargo/env"
@@ -32,6 +29,9 @@ root="$(cd "$repo_root" && pwd -P)"
 if [[ "${NEAT_CARGO_CLEANUP_ROOT:-}" != "$root" ]]; then
   exec bash "$root/scripts/cargo-build-cleanup.sh" "$root" -- bash "$root/soak/run.sh" "$@"
 fi
+
+echo "Refinery production soak"
+echo "========================"
 
 if ! command -v deno &>/dev/null; then
   echo "deno is required — the soak compares Refinery against the Deno sampler." >&2
