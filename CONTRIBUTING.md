@@ -101,8 +101,10 @@ success, failure or interruption. Later runs reclaim abandoned owned outputs
 without deleting active builds, operator-provided targets, installed binaries,
 or reusable data. Unmarked historical targets are preserved.
 
-Run `./scripts/test-build-cleanup.sh` for the hermetic entry-point regression
-checks; `./scripts/test-runlib.sh` checks installation behaviour.
+Run `./scripts/test-build-cleanup.sh` for hermetic entry-point regression
+checks and `./scripts/test-runlib.sh` for installation behaviour.
+Run `bash scripts/test-sync-core-scripts.sh` for canonical synchronization
+outcomes and `./scripts/test-cargo-build-cleanup.sh` for cleanup lifecycle checks.
 
 The benchmark, parity and soak entry points use the same ownership boundary.
 Benchmark and soak processes use the binary in the selected target until the

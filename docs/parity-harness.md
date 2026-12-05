@@ -132,7 +132,9 @@ called out here so they are not mistaken for parity gaps:
 
 `./parity/run.sh` checks the harness scripts (`deno fmt --check`, `deno lint`,
 `deno check`) and runs the parity tests with `REFINERY_PARITY_REQUIRED=1`, so a
-missing Deno fails rather than skips.
+missing Deno fails rather than skips. The script builds through
+`scripts/cargo-build-cleanup.sh`, so its scratch build output is reclaimed
+afterwards.
 
 Under a plain `cargo test`, the Deno-dependent tests skip with a notice when
 `deno` is not on `PATH` — that keeps `./quality.sh` usable on a machine without

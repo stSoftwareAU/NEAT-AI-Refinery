@@ -5,14 +5,19 @@
 # Everything the harness needs is checked first and the run fails loud when a
 # tool is missing: a skipped parity gate that reports success would be worse
 # than no gate at all.
+#
+# The build output is reclaimed by scripts/cargo-build-cleanup.sh when the run
+# ends (Issue #92); an explicit CARGO_TARGET_DIR is kept.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# shellcheck source=scripts/cargo-build-cleanup.sh
-source "$repo_root/scripts/cargo-build-cleanup.sh"
-cargo_build_cleanup_init "$repo_root"
-
 parity_dir="$repo_root/parity"
+
+# Re-run through the owned-build helper so the build output is reclaimed on exit (Issue #92).
+root="$(cd "$repo_root" && pwd -P)"
+if [[ "${NEAT_CARGO_CLEANUP_ROOT:-}" != "$root" ]]; then
+  exec bash "$root/scripts/cargo-build-cleanup.sh" "$root" -- bash "$root/parity/run.sh" "$@"
+fi
 
 echo "Golden parity harness (NEAT-AI-Refinery)"
 echo "========================================"

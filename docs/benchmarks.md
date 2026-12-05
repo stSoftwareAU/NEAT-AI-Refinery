@@ -36,7 +36,10 @@ cargo run --release --example benchmark -- --help
 The run builds a synthetic corpus at the requested record shape under the
 system temporary directory, measures the **release** binary — the one a fleet
 host would run, resolved from `NEAT_AI_REFINERY_BINARY_PATH` when it is set —
-and removes the corpus afterwards.
+and removes the corpus afterwards. The script builds through
+`scripts/cargo-build-cleanup.sh`, so its scratch build output is reclaimed
+afterwards, and it points `NEAT_AI_REFINERY_BINARY_PATH` at that build unless
+the caller has already set it.
 
 A report is written to `docs/evidence/bench-<os>-<arch>.json` and `.md`. The
 name carries the host, so a macOS and a Linux report sit side by side rather

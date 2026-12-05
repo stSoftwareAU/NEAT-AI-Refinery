@@ -1,4 +1,5 @@
 /target/
+/.rust-build-targets/
 .DS_Store
 *.tmp
 *.log
@@ -9,6 +10,3 @@
 .heartbeat*
 .vibe_default_branch
 .pr_response_message
-
-# Owned transient Rust build targets.
-/.rust-build-targets/

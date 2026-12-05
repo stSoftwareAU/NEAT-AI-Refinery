@@ -161,18 +161,23 @@ fn only_the_push_is_guarded_to_this_repository() {
 /// its own — so a green job here would report unlinted content as checked.
 #[test]
 fn family_sync_fails_the_run_when_the_copy_had_drifted() {
-    let block = job_block(&workflow("ci.yml"), "family-sync");
-    let (_, after_compare) = block
-        .split_once("Fail the run when the copy had drifted")
-        .expect("family-sync must carry a step that fails on drift");
-    assert!(
-        after_compare.contains("if: steps.compare.outputs.drifted == 'true'"),
-        "the failing step must be conditioned on drift"
-    );
-    assert!(
-        after_compare.contains("exit 1"),
-        "the failing step must exit non-zero, or drift passes silently"
-    );
+    for (drifted, expected) in [(Some("true"), 1), (Some("false"), 0), (None, 1)] {
+        let mut command = std::process::Command::new("bash");
+        command
+            .arg(repo_root().join("scripts/sync-core-scripts.sh"))
+            .arg("gate")
+            .env_remove("DRIFTED");
+        if let Some(value) = drifted {
+            command.env("DRIFTED", value);
+        }
+        let output = command.output().expect("execute the family-sync gate");
+        assert_eq!(
+            output.status.code(),
+            Some(expected),
+            "unexpected gate result for {drifted:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
 }
 
 /// The runner masks the secret, not its base64, so an encoded credential that
@@ -259,26 +264,6 @@ fn every_checkout_in_the_family_workflows_refuses_to_persist_credentials() {
              persisted token is readable by every later step"
         );
     }
-}
-
-#[test]
-fn family_sync_fetches_the_canonical_copy_and_fails_loud() {
-    let block = job_block(&workflow("ci.yml"), "family-sync");
-    assert!(
-        block.contains(
-            "https://raw.githubusercontent.com/stSoftwareAU/NEAT-AI-core/Develop/scripts/runlib.sh"
-        ),
-        "family-sync must fetch scripts/runlib.sh from NEAT-AI-core Develop — that copy is canonical"
-    );
-    assert!(
-        block.contains("curl --fail"),
-        "family-sync must pass --fail to curl: without it a 404 body is written over \
-         scripts/runlib.sh and committed as the canonical copy"
-    );
-    assert!(
-        block.contains("cmp -s"),
-        "family-sync must compare the fetched copy byte-for-byte"
-    );
 }
 
 #[test]

@@ -15,7 +15,7 @@ for entry in "${entries[@]}"; do
     if [[ -f "$repo/scripts/cargo-build-cleanup.sh" ]]; then
       cp "$repo/scripts/cargo-build-cleanup.sh" "$case_root/repo/scripts/"
     fi
-    for script in test-runlib test-build-cleanup test_ledger_study_evidence.py actionlint test-auto-version test-changelog-release test-sbom-diff; do
+    for script in test-runlib test-build-cleanup test-cargo-build-cleanup test-sync-core-scripts test_ledger_study_evidence.py actionlint test-auto-version test-changelog-release test-sbom-diff; do
       printf '#!/usr/bin/env bash\nexit 0\n' > "$case_root/repo/scripts/$script"
       chmod +x "$case_root/repo/scripts/$script"
       cp "$case_root/repo/scripts/$script" "$case_root/repo/scripts/$script.sh"

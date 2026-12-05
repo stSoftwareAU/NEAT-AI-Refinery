@@ -706,23 +706,48 @@ Fleet hosts do not run `cargo build` on every sample.
 [`scripts/runlib.sh`](./scripts/runlib.sh) installs
 `~/.cargo/bin/neat_ai_refinery`, stamps it with
 `~/.cargo/bin/.neat-ai-refinery.version` — the crate semver, written last —
-prints the installed path on stdout, and removes `target/` after a successful
-install. A second run at the same crate version prints
-`[neat-ai-refinery] already installed v<x>` and compiles nothing. A failed
-install keeps `target/` and leaves the previously installed binary and its
-stamp untouched. Delete the stamp to force a rebuild; there is no force flag.
+and prints the installed path on stdout. A second run at the same crate version
+prints `[neat-ai-refinery] already installed v<x>` and compiles nothing. Delete
+the stamp to force a rebuild; there is no force flag.
 
-That file is **not** Refinery's to edit. It is copied byte-for-byte from
-`scripts/runlib.sh` on
+Build output is owned by the run and reclaimed, not left in the checkout:
+
+- A default build goes into a locked, owner-marked scratch directory,
+  `.rust-build-targets/run-*/target`, inside the checkout. It is reclaimed after
+  success, failure or interruption, and stderr logs
+  `Rust cleanup: reclaimed <N> bytes from <run>`.
+- Every later invocation sweeps at most 32 abandoned runs, including the
+  already-installed fast path, which runs no cargo. A run whose lock is still
+  held by an active build is skipped (`skipped active build/test output <run>`).
+- The lock is an inherited kernel `flock` (Perl on macOS). With neither tool,
+  the run logs a skip and builds into the configured target.
+- A caller-set target (`CARGO_TARGET_DIR` or `CARGO_BUILD_TARGET_DIR`, even
+  inside the checkout), a Cargo-configured target other than the checkout's
+  `target/`, and an unmarked legacy `target/` are preserved, and stderr names
+  the directory kept (`preserving operator/shared target <dir>`). Unrecognised
+  or symlinked output is skipped, not removed.
+- A failed build reclaims its scratch output and leaves the previously installed
+  binary and its stamp untouched.
+
+`quality.sh`, `bench/run.sh`, `soak/run.sh` and `parity/run.sh` re-exec
+themselves through `bash scripts/cargo-build-cleanup.sh <repo> -- …`, so their
+cargo builds follow the same lifecycle. The CI workflows are unaffected:
+`_corpus-runner.yml` sets `CARGO_TARGET_DIR` to the workspace `target/`, which
+is caller-owned and cached. Installed binaries and stamps, toolchains, training
+data and resume state are outside this lifecycle. A `target/` left by an older
+install is not deleted automatically; remove it by hand once.
+
+Neither helper is Refinery's to edit. `scripts/runlib.sh` and
+`scripts/cargo-build-cleanup.sh` are each copied byte-for-byte from
 [NEAT-AI-core](https://github.com/stSoftwareAU/NEAT-AI-core) `Develop`
-(core #680), which is where every NEAT-AI Rust sibling takes it from —
-behaviour changes are made there and re-copied outward. CI holds the copy
-honest: the `family-sync` job fetches core's version on every PR, commits the
-refresh onto the PR branch when the two differ, and then fails the run. The
-failure is the point — the refreshed bytes were pushed, not gated, so the
-re-run is what puts them through `shell-checks` and
-`scripts/test-runlib.sh`. A downstream edit is therefore reverted by the next
-PR, not silently forked.
+(core #680 and #914), which is where every NEAT-AI Rust sibling takes them
+from — behaviour changes are made there and re-copied outward. CI holds the
+copies honest: the `family-sync` job fetches core's versions of both files on
+every PR, commits a refresh of either onto the PR branch when they differ, and
+then fails the run. The failure is the point — the refreshed bytes were pushed,
+not gated, so the re-run is what puts them through `shell-checks` and the test
+scripts. A downstream edit is therefore reverted by the next PR, not silently
+forked.
 
 It needs `cargo`, `rustc` and `jq` on the host — `jq` is what reads
 `cargo metadata` — and exits non-zero naming the missing one rather than
@@ -734,7 +759,9 @@ table names the crate, the already-installed check reads the target shape from
 the manifest and reports without running any cargo command at all.
 `scripts/test-runlib.sh` asserts the whole contract against fixture checkouts
 with a `cargo` shim, so "compiled nothing" is read off a log of every
-invocation rather than assumed.
+invocation rather than assumed. `scripts/test-cargo-build-cleanup.sh` covers
+the scratch lifecycle; `shell-checks` and `quality.sh` run it beside
+`scripts/test-runlib.sh`.
 
 The parity harness is separate because it needs Deno:
 
@@ -763,8 +790,8 @@ PRs into `Develop` (and `milestone/**`) run the `CI` workflow, whose
 flowchart LR
     V[validation<br/>required files, cargo metadata] --> Q[quality<br/>cargo-deny, fmt, clippy, build, test, doc]
     V --> S[security<br/>rustsec/audit-check]
-    SH[shell-checks<br/>bash -n, shellcheck, runlib, auto-version, changelog-release, sbom-diff]
-    FS[family-sync<br/>refresh scripts/runlib.sh from NEAT-AI-core]
+    SH[shell-checks<br/>bash -n, shellcheck, runlib, cargo-build-cleanup, auto-version, changelog-release, sbom-diff]
+    FS[family-sync<br/>refresh scripts/runlib.sh and scripts/cargo-build-cleanup.sh from NEAT-AI-core]
     Q --> R[ci-required]
     S --> R
     SH --> R
@@ -773,7 +800,7 @@ flowchart LR
 
 The `family-sync` job fails the PR when the canonical copy cannot be fetched —
 a fetch that quietly produced nothing would leave a stale `scripts/runlib.sh`
-looking freshly verified — and again when it found drift, whether or not it
+or `scripts/cargo-build-cleanup.sh` looking freshly verified — and again when it found drift, whether or not it
 managed to correct it. Fork PRs are compared like any other; only the push
 back is skipped, since a fork's branch cannot be written to.
 
