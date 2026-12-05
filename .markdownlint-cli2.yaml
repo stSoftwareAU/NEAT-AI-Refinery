@@ -6,6 +6,8 @@ globs:
 # markdown under target/.
 ignores:
   - "target/**"
+  # Owned scratch builds from scripts/cargo-build-cleanup.sh (Issue #92) hold the same output.
+  - ".rust-build-targets/**"
   # `graft` repo-map nodes are generated locally (git-excluded) and quote
   # source lines verbatim, so they are not ours to lint either.
   - "graft/**"

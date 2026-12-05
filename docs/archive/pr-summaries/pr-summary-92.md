@@ -1,3 +1,5 @@
+# Reclaim owned Rust build artefacts through the canonical cleanup helper
+
 ## Summary
 
 Refinery's Cargo build paths now go through NEAT-AI-core's canonical owned-build helper.
@@ -81,6 +83,7 @@ flowchart TD
 - Edited existing tests:
   - `scripts/test-runlib.sh`: "target/ is removed after a successful install" and "the removal names the path and the bytes freed" are replaced. The canonical `runlib.sh` (core #914) no longer deletes an unmarked `target/`, so that behaviour is obsolete. The replacements assert that the owned scratch build is reclaimed with its byte count, and that the legacy `target/` survives. "a failed build keeps target/" is now: the legacy `target/` survives and the scratch is reclaimed. The binary, stamp, stdout, already-installed, no-cargo and `--filter-platform` assertions are all kept.
   - `refinery/tests/family_gates.rs`: `family_sync_fetches_the_canonical_copy_and_fails_loud` became `family_sync_fetches_the_canonical_copies_and_fails_loud`, driven by `family_sync_gaps`. It still requires `curl --fail`, `cmp -s` and the core base URL, now for both files. The `git add` assertion now names both files, and the rebase assertion is unchanged.
+- `.gitignore` and `.markdownlint-cli2.yaml` now ignore `.rust-build-targets/`, as they already did for `target/`, so a concurrent run's scratch output is never committed or linted. After that change, `markdownlint-cli2` over the whole repository reports 0 issues across 49 files.
 - Twinned copies: `scripts/runlib.sh` and `scripts/cargo-build-cleanup.sh` are copies of core's files and are checked by blob hash. No other copy was found.
 
 ## Not done / remaining risk
