@@ -81,6 +81,9 @@ jobs:
           CORPUS_SCRIPT: ${{ inputs.script }}
           CORPUS_ARGS: ${{ inputs.args }}
           EVIDENCE_NAME: ${{ inputs.evidence-name }}
+          # rust-setup restores and caches `target/`; naming it here makes it
+          # caller-owned, so the cleanup helper keeps it instead of building cold in scratch.
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target
         run: |
           set -euo pipefail
           # Inputs are data: refuse anything outside the shapes the callers use.

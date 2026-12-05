@@ -215,6 +215,51 @@ fn the_runner_is_only_reachable_through_workflow_call() {
     );
 }
 
+const CARGO_TARGET_LINE: &str = "CARGO_TARGET_DIR: ${{ github.workspace }}/target";
+
+/// The `Run the corpus script` step of `yaml`, from its `- name:` line up to
+/// the next step. The Cargo target is set on that step alone, so the check
+/// must not look beyond it.
+fn corpus_step(yaml: &str) -> String {
+    let header = "      - name: Run the corpus script";
+    let start = yaml
+        .find(header)
+        .unwrap_or_else(|| panic!("{RUNNER} has no `{header}` step"));
+    let end = yaml[start + header.len()..]
+        .find("\n      - name:")
+        .map_or(yaml.len(), |offset| start + header.len() + offset);
+    yaml[start..end].to_string()
+}
+
+/// Whether `step` names the workspace `target/` as the Cargo target directory.
+fn sets_cargo_target_dir(step: &str) -> bool {
+    step.lines().any(|line| line.trim() == CARGO_TARGET_LINE)
+}
+
+#[test]
+fn the_corpus_step_names_the_workspace_target_dir() {
+    let step = corpus_step(&workflow(RUNNER));
+    assert!(
+        sets_cargo_target_dir(&step),
+        "the corpus-script step must set `{CARGO_TARGET_LINE}` — rust-setup caches target/, and \
+         naming it keeps the cleanup helper from building cold in scratch"
+    );
+}
+
+#[test]
+fn the_cargo_target_dir_check_fails_without_the_line() {
+    let step = corpus_step(&workflow(RUNNER));
+    let without: String = step
+        .lines()
+        .filter(|line| line.trim() != CARGO_TARGET_LINE)
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        !sets_cargo_target_dir(&without),
+        "a corpus-script step without `{CARGO_TARGET_LINE}` must not pass the check"
+    );
+}
+
 #[test]
 fn triggers_reads_only_the_on_block() {
     let yaml = concat!(

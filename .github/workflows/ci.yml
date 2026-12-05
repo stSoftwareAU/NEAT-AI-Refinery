@@ -62,6 +62,7 @@ jobs:
             "SECURITY.md"
             "quality.sh"
             "scripts/runlib.sh"
+            "scripts/cargo-build-cleanup.sh"
             "deny.toml"
             "rust-toolchain.toml"
             "refinery/src/main.rs"
@@ -190,6 +191,9 @@ jobs:
       - name: Check scripts/runlib.sh already-installed contract
         run: ./scripts/test-runlib.sh
 
+      - name: Check scripts/cargo-build-cleanup.sh owned-output lifecycle
+        run: ./scripts/test-cargo-build-cleanup.sh
+
       - name: Check scripts/auto-version.sh bump and downgrade contract
         run: ./scripts/test-auto-version.sh
 
@@ -221,38 +225,50 @@ jobs:
           # build script could read it; it is supplied per command instead.
           persist-credentials: false
 
-      - name: Fetch the canonical scripts/runlib.sh from NEAT-AI-core
+      - name: Fetch the canonical scripts from NEAT-AI-core
         env:
-          CANONICAL_URL: https://raw.githubusercontent.com/stSoftwareAU/NEAT-AI-core/Develop/scripts/runlib.sh
+          CANONICAL_BASE: https://raw.githubusercontent.com/stSoftwareAU/NEAT-AI-core/Develop/scripts
         run: |
           set -euo pipefail
-          # `--fail` is what makes a fetch error an error: without it curl
-          # exits 0 having written a 404 body, and that body would be committed
-          # over the canonical copy as though it were the real thing.
-          curl --fail --silent --show-error --location \
-            --retry 3 --retry-delay 5 --max-time 60 \
-            --output "${RUNNER_TEMP}/runlib.sh" "$CANONICAL_URL"
-          if [ ! -s "${RUNNER_TEMP}/runlib.sh" ]; then
-            echo "Fetched an empty scripts/runlib.sh from ${CANONICAL_URL}" >&2
-            exit 1
-          fi
+          for name in runlib.sh cargo-build-cleanup.sh; do
+            url="${CANONICAL_BASE}/${name}"
+            # `--fail` is what makes a fetch error an error: without it curl
+            # exits 0 having written a 404 body, and that body would be committed
+            # over the canonical copy as though it were the real thing.
+            if ! curl --fail --silent --show-error --location \
+              --retry 3 --retry-delay 5 --max-time 60 \
+              --output "${RUNNER_TEMP}/${name}" "$url"; then
+              echo "Failed to fetch scripts/${name} from ${url}" >&2
+              exit 1
+            fi
+            if [ ! -s "${RUNNER_TEMP}/${name}" ]; then
+              echo "Fetched an empty scripts/${name} from ${url}" >&2
+              exit 1
+            fi
+          done
 
-      - name: Refresh the copy when it has drifted
+      - name: Refresh the copies when they have drifted
         id: compare
         run: |
           set -euo pipefail
-          if cmp -s "${RUNNER_TEMP}/runlib.sh" scripts/runlib.sh; then
-            echo "OK   scripts/runlib.sh is byte-identical to NEAT-AI-core Develop"
-            echo "drifted=false" >>"$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "::notice::scripts/runlib.sh has drifted from NEAT-AI-core Develop — refreshing it"
-          diff -u scripts/runlib.sh "${RUNNER_TEMP}/runlib.sh" || true
-          cp "${RUNNER_TEMP}/runlib.sh" scripts/runlib.sh
-          chmod +x scripts/runlib.sh
-          echo "drifted=true" >>"$GITHUB_OUTPUT"
+          drifted=false
+          for name in runlib.sh cargo-build-cleanup.sh; do
+            local_copy="scripts/${name}"
+            fetched="${RUNNER_TEMP}/${name}"
+            # A missing local copy fails the comparison, so it counts as drift.
+            if cmp -s "$fetched" "$local_copy"; then
+              echo "OK   scripts/${name} is byte-identical to NEAT-AI-core Develop"
+              continue
+            fi
+            echo "::notice::scripts/${name} has drifted from NEAT-AI-core Develop — refreshing it"
+            diff -u "$local_copy" "$fetched" || true
+            cp "$fetched" "$local_copy"
+            chmod +x "$local_copy"
+            drifted=true
+          done
+          echo "drifted=${drifted}" >>"$GITHUB_OUTPUT"
 
-      - name: Commit and push the refreshed copy
+      - name: Commit and push the refreshed copies
         if: >-
           steps.compare.outputs.drifted == 'true'
           && github.event.pull_request.head.repo.full_name == github.repository
@@ -271,8 +287,8 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add scripts/runlib.sh
-          git commit -m "🪒 sync scripts/runlib.sh from NEAT-AI-core Develop"
+          git add scripts/runlib.sh scripts/cargo-build-cleanup.sh
+          git commit -m "🪒 sync scripts/runlib.sh and scripts/cargo-build-cleanup.sh from NEAT-AI-core Develop"
           # `base64 | tr -d '\n'` rather than GNU-only `base64 -w0`, and the
           # encoded credential is masked: the runner's masker knows the secret,
           # not its base64, so an unmasked value would survive any later echo.
@@ -295,11 +311,11 @@ jobs:
         if: steps.compare.outputs.drifted == 'true'
         run: |
           set -euo pipefail
-          echo "scripts/runlib.sh had drifted from NEAT-AI-core Develop." >&2
+          echo "scripts/runlib.sh and/or scripts/cargo-build-cleanup.sh had drifted from NEAT-AI-core Develop." >&2
           if [ "${HEAD_REPO}" = "${GITHUB_REPOSITORY}" ]; then
-            echo "The refreshed copy has been pushed onto this branch — re-run CI so the canonical bytes are linted and contract-tested." >&2
+            echo "The refreshed copies have been pushed onto this branch — re-run CI so the canonical bytes are linted and contract-tested." >&2
           else
-            echo "This PR comes from a fork, so the refresh cannot be pushed — copy scripts/runlib.sh from NEAT-AI-core Develop by hand." >&2
+            echo "This PR comes from a fork, so the refresh cannot be pushed — copy scripts/runlib.sh and scripts/cargo-build-cleanup.sh from NEAT-AI-core Develop by hand." >&2
           fi
           exit 1
         env:

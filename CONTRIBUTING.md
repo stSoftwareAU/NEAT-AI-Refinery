@@ -44,10 +44,11 @@ which still cites Ockham's own issue numbers. No job compares it against
 Ockham, so unlike `scripts/runlib.sh` that copy is a point-in-time one;
 `scripts/test-auto-version.sh` is what holds its behaviour.
 
-`scripts/runlib.sh` is copied byte-for-byte from NEAT-AI-core `Develop` and is
-never edited here, and it needs `cargo`, `rustc` and `jq` on the host.
+`scripts/runlib.sh` and `scripts/cargo-build-cleanup.sh` are each copied
+byte-for-byte from NEAT-AI-core `Develop` and are never edited here, and
+`runlib.sh` needs `cargo`, `rustc` and `jq` on the host.
 Behaviour changes go to core; the `family-sync` job pushes the refreshed copy
-onto your PR branch when the two differ.
+of either file onto your PR branch when they differ.
 
 ## Changelog
 
