@@ -9,3 +9,6 @@
 .heartbeat*
 .vibe_default_branch
 .pr_response_message
+
+# Owned transient Rust build targets.
+/.rust-build-targets/

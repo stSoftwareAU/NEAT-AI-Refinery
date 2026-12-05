@@ -91,3 +91,24 @@ shared `<os>-cargo-` and `<os>-rust-target-` caches.
 own Cargo or `target/` cache instead. A workflow that runs a corpus script
 (`benchmark.yml`, `parity.yml`, `soak.yml`) calls `_corpus-runner.yml` rather
 than repeating its setup; `refinery/tests/corpus_runner.rs` holds that line.
+
+## Rust build output ownership
+
+`scripts/cargo-build-cleanup.sh` is also owned by NEAT-AI-core and copied
+byte-for-byte with `scripts/runlib.sh`. The quality gate uses it to retain
+private Cargo outputs for the duration of the checks, then reclaim them on
+success, failure or interruption. Later runs reclaim abandoned owned outputs
+without deleting active builds, operator-provided targets, installed binaries,
+or reusable data. Unmarked historical targets are preserved.
+
+Run `./scripts/test-build-cleanup.sh` for the hermetic entry-point regression
+checks; `./scripts/test-runlib.sh` checks installation behaviour.
+
+The benchmark, parity and soak entry points use the same ownership boundary.
+Benchmark and soak processes use the binary in the selected target until the
+run finishes; evidence and corpus files are outside cleanup ownership.
+
+GitHub-hosted workflow Cargo caches are explicitly managed by the existing
+setup/cache actions, not swept as abandoned host output. Direct ad hoc Cargo
+commands remain operator-owned; invoke the scripted entry points for automatic
+cleanup.

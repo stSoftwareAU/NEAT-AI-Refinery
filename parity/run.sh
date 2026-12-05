@@ -8,6 +8,10 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=scripts/cargo-build-cleanup.sh
+source "$repo_root/scripts/cargo-build-cleanup.sh"
+cargo_build_cleanup_init "$repo_root"
+
 parity_dir="$repo_root/parity"
 
 echo "Golden parity harness (NEAT-AI-Refinery)"
