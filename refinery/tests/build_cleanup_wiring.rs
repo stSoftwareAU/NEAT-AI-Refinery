@@ -447,14 +447,23 @@ fn corpus_ci_uses_and_preserves_the_restored_workspace_target() {
             "{}",
             describe(&output)
         );
-        assert_eq!(fs::read(cached.join("keep")).expect("cache survives"), b"cached");
+        assert_eq!(
+            fs::read(cached.join("keep")).expect("cache survives"),
+            b"cached"
+        );
         assert!(cached.join("release/neat_ai_refinery").is_file());
         assert!(!fixture.root.join(SCRATCH_DIR).exists());
     }
     let calls = fixture.invocations();
-    let builds: Vec<_> = calls.iter().filter(|call| call.subcommand() == "build").collect();
+    let builds: Vec<_> = calls
+        .iter()
+        .filter(|call| call.subcommand() == "build")
+        .collect();
     assert_eq!(builds.len(), 2);
-    for call in calls.iter().filter(|call| matches!(call.subcommand(), "build" | "run")) {
+    for call in calls
+        .iter()
+        .filter(|call| matches!(call.subcommand(), "build" | "run"))
+    {
         assert_eq!(call.target_dir.as_deref(), cached.to_str());
     }
 }

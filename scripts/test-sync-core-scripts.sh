@@ -48,7 +48,7 @@ test ! -s "$GITHUB_OUTPUT"
 : > "$REMOTE/cargo-build-cleanup.sh"
 if sync; then echo 'empty script accepted' >&2; exit 1; fi
 grep -q 'echo old' scripts/runlib.sh
-printf 'if then\n' > "$REMOTE/cargo-build-cleanup.sh"
+printf '#!/usr/bin/env bash\nif then\n' > "$REMOTE/cargo-build-cleanup.sh"
 if sync; then echo 'invalid script accepted' >&2; exit 1; fi
 grep -q 'echo old' scripts/runlib.sh
 mv "$work/saved" "$REMOTE/cargo-build-cleanup.sh"
@@ -62,6 +62,7 @@ if gate true; then echo 'drift incorrectly passed CI' >&2; exit 1; fi
 sync
 test "$(cat "$GITHUB_OUTPUT")" = drifted=false
 gate false
+if gate ''; then echo 'missing drift result incorrectly passed CI' >&2; exit 1; fi
 # Drift in only the second file is also detected and repaired.
 rm scripts/cargo-build-cleanup.sh
 sync

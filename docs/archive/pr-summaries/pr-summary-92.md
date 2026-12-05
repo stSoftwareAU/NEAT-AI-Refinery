@@ -118,13 +118,13 @@ flowchart TD
   - a caller-owned target is preserved;
   - a legacy `target/` is untouched.
 
-  All five failed against the base-branch scripts (07222f4) and pass at head.
+  All five failed against the original base scripts (07222f4) and passed on the original PR head. The reconciled head adds a corpus-cache success/failure case; fresh CI must validate it.
 - The corpus CI wrapper is exercised with real bench scripts and fake Cargo;
   the canonical synchronization script is tested with fake HTTP responses.
 
 ## Test Plan
 
-- `./quality.sh < /dev/null` passed on the final code (rc=0, "All quality checks
+- `./quality.sh < /dev/null` passed on the original PR head before reconciliation (rc=0, "All quality checks
   passed!"). It covers `bash -n`, shellcheck, both script contracts,
   markdownlint, actionlint, cargo-deny, fmt, clippy, `cargo test --workspace`
   and the doc build.

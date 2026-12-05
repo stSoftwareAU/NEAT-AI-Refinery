@@ -12,7 +12,9 @@ case "${1:-}" in
         echo "Failed to fetch scripts/$name from $url" >&2
         exit 1
       fi
-      if [[ ! -s "$RUNNER_TEMP/$name" ]] || ! bash -n "$RUNNER_TEMP/$name"; then
+      if [[ ! -s "$RUNNER_TEMP/$name" ]] ||
+        ! head -n 1 "$RUNNER_TEMP/$name" | grep -q '^#!' ||
+        ! bash -n "$RUNNER_TEMP/$name"; then
         echo "Invalid canonical script: $url" >&2
         exit 1
       fi
