@@ -161,18 +161,23 @@ fn only_the_push_is_guarded_to_this_repository() {
 /// its own — so a green job here would report unlinted content as checked.
 #[test]
 fn family_sync_fails_the_run_when_the_copy_had_drifted() {
-    let block = job_block(&workflow("ci.yml"), "family-sync");
-    let (_, after_compare) = block
-        .split_once("Fail the run when the copy had drifted")
-        .expect("family-sync must carry a step that fails on drift");
-    assert!(
-        after_compare.contains("if: steps.compare.outputs.drifted == 'true'"),
-        "the failing step must be conditioned on drift"
-    );
-    assert!(
-        after_compare.contains("exit 1"),
-        "the failing step must exit non-zero, or drift passes silently"
-    );
+    for (drifted, expected) in [(Some("true"), 1), (Some("false"), 0), (None, 1)] {
+        let mut command = std::process::Command::new("bash");
+        command
+            .arg(repo_root().join("scripts/sync-core-scripts.sh"))
+            .arg("gate")
+            .env_remove("DRIFTED");
+        if let Some(value) = drifted {
+            command.env("DRIFTED", value);
+        }
+        let output = command.output().expect("execute the family-sync gate");
+        assert_eq!(
+            output.status.code(),
+            Some(expected),
+            "unexpected gate result for {drifted:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
 }
 
 /// The runner masks the secret, not its base64, so an encoded credential that

@@ -13,7 +13,7 @@ case "${1:-}" in
         exit 1
       fi
       if [[ ! -s "$RUNNER_TEMP/$name" ]] ||
-        ! head -n 1 "$RUNNER_TEMP/$name" | grep -q '^#!' ||
+        ! grep -q '^#!' <<< "$(head -n 1 "$RUNNER_TEMP/$name")" ||
         ! bash -n "$RUNNER_TEMP/$name"; then
         echo "Invalid canonical script: $url" >&2
         exit 1
