@@ -81,29 +81,7 @@ jobs:
           CORPUS_SCRIPT: ${{ inputs.script }}
           CORPUS_ARGS: ${{ inputs.args }}
           EVIDENCE_NAME: ${{ inputs.evidence-name }}
-          # rust-setup restores and caches `target/`; naming it here makes it
-          # caller-owned, so the cleanup helper keeps it instead of building cold in scratch.
-          CARGO_TARGET_DIR: ${{ github.workspace }}/target
-        run: |
-          set -euo pipefail
-          # Inputs are data: refuse anything outside the shapes the callers use.
-          if [[ ! "$CORPUS_SCRIPT" =~ ^\./[A-Za-z0-9_-]+/run\.sh$ ]]; then
-            echo "::error::script must be ./<dir>/run.sh" >&2
-            exit 1
-          fi
-          if [[ ! "$CORPUS_ARGS" =~ ^[A-Za-z0-9\ ._-]*$ ]]; then
-            echo "::error::args may hold only letters, digits, spaces, '.', '_' and '-'" >&2
-            exit 1
-          fi
-          if [[ ! "$EVIDENCE_NAME" =~ ^[a-z0-9-]*$ ]]; then
-            echo "::error::evidence-name may hold only lower-case letters, digits and '-'" >&2
-            exit 1
-          fi
-          read -r -a args <<< "$CORPUS_ARGS"
-          if [ -n "$EVIDENCE_NAME" ]; then
-            args+=(--evidence "${RUNNER_TEMP}/${EVIDENCE_NAME}-evidence")
-          fi
-          "$CORPUS_SCRIPT" ${args[@]+"${args[@]}"} < /dev/null
+        run: bash scripts/run-corpus-ci.sh
 
       - name: Publish the numbers to the job summary
         if: always() && inputs.job-summary

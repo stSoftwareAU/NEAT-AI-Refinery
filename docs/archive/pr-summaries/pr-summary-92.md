@@ -119,10 +119,8 @@ flowchart TD
   - a legacy `target/` is untouched.
 
   All five failed against the base-branch scripts (07222f4) and pass at head.
-- `refinery/tests/family_gates.rs` and `refinery/tests/corpus_runner.rs` extend
-  the workflow validators for the two-file sync, the required file, the
-  shell-checks step, executable bits and the corpus-runner `CARGO_TARGET_DIR`.
-  Each has a negative test.
+- The corpus CI wrapper is exercised with real bench scripts and fake Cargo;
+  the canonical synchronization script is tested with fake HTTP responses.
 
 ## Test Plan
 
@@ -139,12 +137,8 @@ flowchart TD
     `target/` survives. "a failed build keeps target/" is now: the legacy
     `target/` survives and the scratch is reclaimed. The binary, stamp, stdout,
     already-installed, no-cargo and `--filter-platform` assertions are all kept.
-  - `refinery/tests/family_gates.rs`:
-    `family_sync_fetches_the_canonical_copy_and_fails_loud` became
-    `family_sync_fetches_the_canonical_copies_and_fails_loud`, driven by
-    `family_sync_gaps`. It still requires `curl --fail`, `cmp -s` and the core
-    base URL, now for both files. The `git add` assertion now names both files,
-    and the rebase assertion is unchanged.
+  - Obsolete source-matching checks for canonical synchronization were removed
+    in favour of observable file and failure outcomes.
 - `.gitignore` and `.markdownlint-cli2.yaml` now ignore `.rust-build-targets/`,
   as they already did for `target/`, so a concurrent run's scratch output is
   never committed or linted. After that change, `markdownlint-cli2` over the

@@ -45,6 +45,8 @@ echo "Checking scripts/runlib.sh already-installed contract (Issue #54)..."
 
 echo "Checking scripts/cargo-build-cleanup.sh owned-output lifecycle (Issue #92)..."
 ./scripts/test-cargo-build-cleanup.sh
+bash scripts/test-sync-core-scripts.sh
+./scripts/test-build-cleanup.sh
 
 echo "Checking scripts/auto-version.sh bump and downgrade contract (Issue #53)..."
 ./scripts/test-auto-version.sh

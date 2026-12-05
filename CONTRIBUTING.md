@@ -44,11 +44,10 @@ which still cites Ockham's own issue numbers. No job compares it against
 Ockham, so unlike `scripts/runlib.sh` that copy is a point-in-time one;
 `scripts/test-auto-version.sh` is what holds its behaviour.
 
-`scripts/runlib.sh` and `scripts/cargo-build-cleanup.sh` are each copied
-byte-for-byte from NEAT-AI-core `Develop` and are never edited here, and
-`runlib.sh` needs `cargo`, `rustc` and `jq` on the host.
+`scripts/runlib.sh` is copied byte-for-byte from NEAT-AI-core `Develop` and is
+never edited here, and it needs `cargo`, `rustc` and `jq` on the host.
 Behaviour changes go to core; the `family-sync` job pushes the refreshed copy
-of either file onto your PR branch when they differ.
+onto your PR branch when the two differ.
 
 ## Changelog
 
@@ -92,3 +91,26 @@ shared `<os>-cargo-` and `<os>-rust-target-` caches.
 own Cargo or `target/` cache instead. A workflow that runs a corpus script
 (`benchmark.yml`, `parity.yml`, `soak.yml`) calls `_corpus-runner.yml` rather
 than repeating its setup; `refinery/tests/corpus_runner.rs` holds that line.
+
+## Rust build output ownership
+
+`scripts/cargo-build-cleanup.sh` is also owned by NEAT-AI-core and copied
+byte-for-byte with `scripts/runlib.sh`. The quality gate uses it to retain
+private Cargo outputs for the duration of the checks, then reclaim them on
+success, failure or interruption. Later runs reclaim abandoned owned outputs
+without deleting active builds, operator-provided targets, installed binaries,
+or reusable data. Unmarked historical targets are preserved.
+
+Run `./scripts/test-build-cleanup.sh` for hermetic entry-point regression
+checks and `./scripts/test-runlib.sh` for installation behaviour.
+Run `bash scripts/test-sync-core-scripts.sh` for canonical synchronization
+outcomes and `./scripts/test-cargo-build-cleanup.sh` for cleanup lifecycle checks.
+
+The benchmark, parity and soak entry points use the same ownership boundary.
+Benchmark and soak processes use the binary in the selected target until the
+run finishes; evidence and corpus files are outside cleanup ownership.
+
+GitHub-hosted workflow Cargo caches are explicitly managed by the existing
+setup/cache actions, not swept as abandoned host output. Direct ad hoc Cargo
+commands remain operator-owned; invoke the scripted entry points for automatic
+cleanup.

@@ -420,3 +420,41 @@ fn legacy_checkout_target_is_left_alone() {
         "the legacy checkout target/ must not be modified by a run"
     );
 }
+
+#[test]
+fn corpus_ci_uses_and_preserves_the_restored_workspace_target() {
+    const RUNNER: &str = "scripts/run-corpus-ci.sh";
+    let fixture = Fixture::new("corpus-cache", &[BENCH, RUNNER]);
+    let cached = fixture.root.join("target");
+    fs::create_dir_all(&cached).expect("create the restored Cargo cache");
+    fs::write(cached.join("keep"), b"cached").expect("seed cache");
+    let workspace = fixture.root.to_str().expect("UTF-8 fixture");
+    for expected in ["0", "3"] {
+        let output = fixture.run(
+            RUNNER,
+            &[],
+            &[
+                ("GITHUB_WORKSPACE", workspace),
+                ("CORPUS_SCRIPT", "./bench/run.sh"),
+                ("CORPUS_ARGS", "--no-reference"),
+                ("EVIDENCE_NAME", ""),
+                ("SHIM_CARGO_EXIT", expected),
+            ],
+        );
+        assert_eq!(
+            output.status.code(),
+            Some(expected.parse().expect("exit code")),
+            "{}",
+            describe(&output)
+        );
+        assert_eq!(fs::read(cached.join("keep")).expect("cache survives"), b"cached");
+        assert!(cached.join("release/neat_ai_refinery").is_file());
+        assert!(!fixture.root.join(SCRATCH_DIR).exists());
+    }
+    let calls = fixture.invocations();
+    let builds: Vec<_> = calls.iter().filter(|call| call.subcommand() == "build").collect();
+    assert_eq!(builds.len(), 2);
+    for call in calls.iter().filter(|call| matches!(call.subcommand(), "build" | "run")) {
+        assert_eq!(call.target_dir.as_deref(), cached.to_str());
+    }
+}

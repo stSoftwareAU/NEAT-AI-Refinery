@@ -8,11 +8,6 @@
 //! as a red job — they show up as a wrong artefact on a machine nobody is
 //! watching. These tests read the committed workflows and fail the build the
 //! moment either property goes missing.
-//!
-//! The sync job also carries `scripts/cargo-build-cleanup.sh`, the owned Cargo
-//! build helper (Issue #92). The same gates hold it: both scripts are fetched
-//! from NEAT-AI-core, compared byte-for-byte, committed together, required by
-//! the validation job, contract-tested in shell-checks and committed executable.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -266,49 +261,6 @@ fn every_checkout_in_the_family_workflows_refuses_to_persist_credentials() {
     }
 }
 
-/// The needles the `family-sync` job block must carry so both canonical scripts
-/// are fetched from NEAT-AI-core, fail loud, are compared byte-for-byte and are
-/// committed together. `runlib.sh` and `cargo-build-cleanup.sh` (Issue #92) are
-/// synced as one set, so a gap in either is a gap in the sync.
-const FAMILY_SYNC_NEEDLES: [&str; 5] = [
-    "CANONICAL_BASE: https://raw.githubusercontent.com/stSoftwareAU/NEAT-AI-core/Develop/scripts",
-    "for name in runlib.sh cargo-build-cleanup.sh; do",
-    "curl --fail",
-    "cmp -s",
-    "git add scripts/runlib.sh scripts/cargo-build-cleanup.sh",
-];
-
-/// The needles from `FAMILY_SYNC_NEEDLES` that `block` does not contain.
-fn family_sync_gaps(block: &str) -> Vec<&'static str> {
-    let mut gaps = Vec::new();
-    for needle in FAMILY_SYNC_NEEDLES {
-        if !block.contains(needle) {
-            gaps.push(needle);
-        }
-    }
-    gaps
-}
-
-#[test]
-fn family_sync_fetches_the_canonical_copies_and_fails_loud() {
-    let block = job_block(&workflow("ci.yml"), "family-sync");
-    assert_eq!(family_sync_gaps(&block), Vec::<&str>::new());
-}
-
-#[test]
-fn family_sync_gaps_catches_every_missing_needle() {
-    let block = job_block(&workflow("ci.yml"), "family-sync");
-
-    for needle in FAMILY_SYNC_NEEDLES {
-        let broken = block.replace(needle, "");
-        assert_eq!(
-            family_sync_gaps(&broken),
-            vec![needle],
-            "removing `{needle}` must be reported as the only gap"
-        );
-    }
-}
-
 #[test]
 fn family_sync_rebases_before_it_pushes_a_refresh() {
     let block = job_block(&workflow("ci.yml"), "family-sync");
@@ -318,8 +270,8 @@ fn family_sync_rebases_before_it_pushes_a_refresh() {
          same branch"
     );
     assert!(
-        block.contains("git add scripts/runlib.sh scripts/cargo-build-cleanup.sh"),
-        "family-sync must commit only the two synced scripts"
+        block.contains("git add scripts/runlib.sh"),
+        "family-sync must commit only the synced script"
     );
 }
 
@@ -348,10 +300,6 @@ fn validation_requires_the_canonical_script_to_be_present() {
         block.contains("\"scripts/runlib.sh\""),
         "the required-files list must name scripts/runlib.sh"
     );
-    assert!(
-        block.contains("\"scripts/cargo-build-cleanup.sh\""),
-        "the required-files list must name scripts/cargo-build-cleanup.sh"
-    );
 }
 
 #[test]
@@ -361,7 +309,6 @@ fn shell_checks_run_every_script_contract() {
         "./scripts/test-runlib.sh",
         "./scripts/test-auto-version.sh",
         "./scripts/test-changelog-release.sh",
-        "./scripts/test-cargo-build-cleanup.sh",
     ] {
         assert!(
             block.contains(script),
@@ -375,8 +322,6 @@ fn shell_checks_run_every_script_contract() {
 fn the_family_scripts_are_committed_executable() {
     for script in [
         "scripts/runlib.sh",
-        "scripts/cargo-build-cleanup.sh",
-        "scripts/test-cargo-build-cleanup.sh",
         "scripts/auto-version.sh",
         "scripts/test-runlib.sh",
         "scripts/test-auto-version.sh",

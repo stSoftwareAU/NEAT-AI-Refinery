@@ -12,7 +12,8 @@ whenever that version moves; see `CONTRIBUTING.md` for how entries are added.
 
 ### Changed
 
-- Rust build output is owned per run and reclaimed: install no longer deletes the checkout's `target/`, and the quality, bench, soak and parity scripts build through `scripts/cargo-build-cleanup.sh` (#92).
+- Reclaim owned Rust build outputs after install, quality and corpus runs;
+  preserve active/shared targets and recover abandoned outputs (#92).
 
 ## [0.1.13] - 2026-11-30
 
