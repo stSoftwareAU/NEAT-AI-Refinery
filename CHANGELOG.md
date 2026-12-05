@@ -10,6 +10,11 @@ whenever that version moves; see `CONTRIBUTING.md` for how entries are added.
 
 ## [Unreleased]
 
+### Changed
+
+- Reclaim owned Rust build outputs after install, quality and corpus runs;
+  preserve active/shared targets and recover abandoned outputs (#92).
+
 ## [0.1.13] - 2026-11-30
 
 ### Changed

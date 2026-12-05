@@ -11,6 +11,8 @@
 # every invocation, and fabricates a release binary for `build` — so "ran no
 # cargo build" is read off the log rather than inferred.
 set -euo pipefail
+# Fixtures own their target selection independently of an enclosing quality gate.
+unset CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR NEAT_CARGO_CLEANUP_ROOT
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RUNLIB="${SCRIPT_DIR}/runlib.sh"
@@ -88,9 +90,11 @@ JSON
   exit 0
 fi
 if [[ "\${1:-}" == "build" ]]; then
-  mkdir -p "${checkout}/target/release"
-  printf 'fabricated binary\n' >"${checkout}/target/release/${BIN_NAME}"
-  chmod +x "${checkout}/target/release/${BIN_NAME}"
+  build_target="\${CARGO_TARGET_DIR:-${checkout}/target}"
+  mkdir -p "\$build_target/release"
+  printf 'fabricated binary\\n' >"\$build_target/release/${BIN_NAME}"
+  chmod +x "\$build_target/release/${BIN_NAME}"
+  printf '%s\\n' "\$build_target" >"${checkout}/built-target"
   exit 0
 fi
 echo "UNEXPECTED cargo: \$*" >&2
@@ -159,7 +163,7 @@ run_runlib() {
   printf '%s' "${rc}"
 }
 
-echo "=== fresh install: binary, stamp, target/ removed ==="
+echo "=== fresh install: binary, stamp, owned target removed ==="
 CHECKOUT="${WORK_DIR}/fresh"
 CARGO_HOME_DIR="${WORK_DIR}/fresh-cargo"
 make_checkout "${CHECKOUT}"
@@ -173,10 +177,12 @@ assert_eq "the binary is installed and executable" "yes" \
   "$([[ -x "${CARGO_HOME_DIR}/bin/${BIN_NAME}" ]] && echo yes || echo no)"
 assert_eq "the stamp carries the crate version" "${VERSION}" \
   "$(cat "${CARGO_HOME_DIR}/bin/.${CRATE}.version" 2>/dev/null || echo missing)"
-assert_eq "target/ is removed after a successful install" "gone" \
+assert_eq "historical unowned target is preserved" "present" \
   "$([[ -d "${CHECKOUT}/target" ]] && echo present || echo gone)"
+assert_eq "owned target is removed after installation" "gone" \
+  "$([[ -d "$(cat "${CHECKOUT}/built-target")" ]] && echo present || echo gone)"
 assert_contains "the removal names the path and the bytes freed" \
-  "[${CRATE}] removed ${CHECKOUT}/target" "${WORK_DIR}/fresh.err"
+  "Rust cleanup: reclaimed" "${WORK_DIR}/fresh.err"
 assert_eq "cargo build ran exactly once" "1" \
   "$(grep -c '^build ' "${CARGO_LOG}" || true)"
 assert_eq "the dependency graph is filtered to the rustc host" "1" \

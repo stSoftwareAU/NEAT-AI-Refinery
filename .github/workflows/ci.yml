@@ -62,6 +62,7 @@ jobs:
             "SECURITY.md"
             "quality.sh"
             "scripts/runlib.sh"
+            "scripts/cargo-build-cleanup.sh"
             "deny.toml"
             "rust-toolchain.toml"
             "refinery/src/main.rs"
@@ -188,7 +189,7 @@ jobs:
           shellcheck --severity=warning "${scripts[@]}"
 
       - name: Check scripts/runlib.sh already-installed contract
-        run: ./scripts/test-runlib.sh
+        run: ./scripts/test-runlib.sh && ./scripts/test-build-cleanup.sh
 
       - name: Check scripts/auto-version.sh bump and downgrade contract
         run: ./scripts/test-auto-version.sh
@@ -223,6 +224,7 @@ jobs:
 
       - name: Fetch the canonical scripts/runlib.sh from NEAT-AI-core
         env:
+          CLEANUP_URL: https://raw.githubusercontent.com/stSoftwareAU/NEAT-AI-core/Develop/scripts/cargo-build-cleanup.sh
           CANONICAL_URL: https://raw.githubusercontent.com/stSoftwareAU/NEAT-AI-core/Develop/scripts/runlib.sh
         run: |
           set -euo pipefail
@@ -237,11 +239,18 @@ jobs:
             exit 1
           fi
 
+          curl --fail --silent --show-error --location \
+            --retry 3 --retry-delay 5 --max-time 60 \
+            --output "${RUNNER_TEMP}/cargo-build-cleanup.sh" "$CLEANUP_URL"
+          test -s "${RUNNER_TEMP}/cargo-build-cleanup.sh"
+          bash -n "${RUNNER_TEMP}/cargo-build-cleanup.sh"
+
       - name: Refresh the copy when it has drifted
         id: compare
         run: |
           set -euo pipefail
-          if cmp -s "${RUNNER_TEMP}/runlib.sh" scripts/runlib.sh; then
+          if cmp -s "${RUNNER_TEMP}/runlib.sh" scripts/runlib.sh &&
+             cmp -s "${RUNNER_TEMP}/cargo-build-cleanup.sh" scripts/cargo-build-cleanup.sh; then
             echo "OK   scripts/runlib.sh is byte-identical to NEAT-AI-core Develop"
             echo "drifted=false" >>"$GITHUB_OUTPUT"
             exit 0
@@ -250,6 +259,8 @@ jobs:
           diff -u scripts/runlib.sh "${RUNNER_TEMP}/runlib.sh" || true
           cp "${RUNNER_TEMP}/runlib.sh" scripts/runlib.sh
           chmod +x scripts/runlib.sh
+          cp "${RUNNER_TEMP}/cargo-build-cleanup.sh" scripts/cargo-build-cleanup.sh
+          chmod +x scripts/cargo-build-cleanup.sh
           echo "drifted=true" >>"$GITHUB_OUTPUT"
 
       - name: Commit and push the refreshed copy
@@ -271,7 +282,7 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add scripts/runlib.sh
+          git add scripts/runlib.sh scripts/cargo-build-cleanup.sh
           git commit -m "🪒 sync scripts/runlib.sh from NEAT-AI-core Develop"
           # `base64 | tr -d '\n'` rather than GNU-only `base64 -w0`, and the
           # encoded credential is masked: the runner's masker knows the secret,

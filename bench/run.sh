@@ -15,6 +15,10 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=scripts/cargo-build-cleanup.sh
+source "$repo_root/scripts/cargo-build-cleanup.sh"
+cargo_build_cleanup_init "$repo_root"
+
 
 echo "Refinery benchmark"
 echo "=================="
@@ -39,6 +43,8 @@ fi
 
 echo "Building the release binary..."
 cargo build --release --manifest-path "$repo_root/Cargo.toml"
+
+export NEAT_AI_REFINERY_BINARY_PATH="${NEAT_AI_REFINERY_BINARY_PATH:-$CARGO_TARGET_DIR/release/neat_ai_refinery}"
 
 echo "Running the benchmark..."
 cargo run --release --manifest-path "$repo_root/Cargo.toml" \
