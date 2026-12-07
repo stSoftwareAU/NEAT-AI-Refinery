@@ -10,10 +10,13 @@ whenever that version moves; see `CONTRIBUTING.md` for how entries are added.
 
 ## [Unreleased]
 
+## [0.1.14] - 2026-12-07
+
 ### Changed
 
 - Reclaim owned Rust build outputs after install, quality and corpus runs;
   preserve active/shared targets and recover abandoned outputs (#92).
+- Weekly Cargo dependency update (#95).
 
 ## [0.1.13] - 2026-11-30
 
