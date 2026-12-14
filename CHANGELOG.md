@@ -10,6 +10,12 @@ whenever that version moves; see `CONTRIBUTING.md` for how entries are added.
 
 ## [Unreleased]
 
+## [0.1.15] - 2026-12-14
+
+### Changed
+
+- Weekly Cargo dependency update (#96).
+
 ## [0.1.14] - 2026-12-07
 
 ### Changed
