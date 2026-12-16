@@ -14,7 +14,7 @@ mod support;
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use support::workflow_yaml::invocation_inputs;
 
@@ -67,11 +67,7 @@ const CALLERS: [Caller; 3] = [
 ];
 
 fn workflow(name: &str) -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("the crate directory has a parent")
-        .join(".github/workflows")
-        .join(name);
+    let path = repo_root().join(".github/workflows").join(name);
     fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()))
 }
@@ -203,6 +199,105 @@ fn the_runner_uploads_the_named_evidence_or_fails() {
         input(upload, "if-no-files-found"),
         "error",
         "a run that wrote no evidence must fail rather than upload nothing"
+    );
+}
+
+/// The one file both CI and hosts read the Deno version from (Deno migration
+/// phase 0).
+const DENO_VERSION_FILE: &str = ".deno-version";
+
+fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("the crate directory has a parent")
+        .to_path_buf()
+}
+
+/// Every workflow and composite action file under `.github/`.
+fn workflow_and_action_files() -> Vec<PathBuf> {
+    let github = repo_root().join(".github");
+    let mut dirs = vec![github.join("workflows")];
+    if let Ok(actions) = fs::read_dir(github.join("actions")) {
+        dirs.extend(actions.map(|entry| entry.expect("unreadable directory entry").path()));
+    }
+    let mut files: Vec<PathBuf> = dirs
+        .iter()
+        .filter_map(|dir| fs::read_dir(dir).ok())
+        .flatten()
+        .map(|entry| entry.expect("unreadable directory entry").path())
+        .filter(|path| {
+            matches!(
+                path.extension().and_then(|ext| ext.to_str()),
+                Some("yml") | Some("yaml")
+            )
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+#[test]
+fn every_deno_install_reads_the_pinned_version_file() {
+    let mut steps = 0;
+    let mut offenders = Vec::new();
+    for path in workflow_and_action_files() {
+        let yaml = fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
+        for inputs in invocation_inputs(&yaml, "denoland/setup-deno") {
+            steps += 1;
+            if input(&inputs, "deno-version-file") != DENO_VERSION_FILE {
+                offenders.push(format!(
+                    "{} must set `deno-version-file: {DENO_VERSION_FILE}`",
+                    path.display()
+                ));
+            }
+            if inputs.contains_key("deno-version") {
+                offenders.push(format!(
+                    "{} must not set `deno-version` (the pin lives in {DENO_VERSION_FILE})",
+                    path.display()
+                ));
+            }
+        }
+    }
+    assert!(
+        steps > 0,
+        "expected at least one `denoland/setup-deno` step"
+    );
+    assert!(
+        offenders.is_empty(),
+        "every Deno install must use the one version pinned in {DENO_VERSION_FILE}:\n{}",
+        offenders.join("\n")
+    );
+}
+
+#[test]
+fn the_deno_version_file_pins_one_exact_2_9_release() {
+    let path = repo_root().join(DENO_VERSION_FILE);
+    let text = fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
+    let version = text.strip_suffix('\n').unwrap_or("");
+    let patch = version.strip_prefix("2.9.").unwrap_or("");
+    assert!(
+        !patch.is_empty() && patch.bytes().all(|byte| byte.is_ascii_digit()),
+        "{DENO_VERSION_FILE} must hold exactly one 2.9.x version and a newline, found {text:?}"
+    );
+}
+
+#[test]
+fn the_runner_checks_out_the_repo_before_installing_deno() {
+    let yaml = workflow(RUNNER);
+    let position = |action: &str| {
+        yaml.lines()
+            .position(|line| {
+                line.trim()
+                    .trim_start_matches("- ")
+                    .starts_with(&format!("uses: {action}@"))
+            })
+            .unwrap_or_else(|| panic!("{RUNNER} has no `{action}` step"))
+    };
+    assert!(
+        position("actions/checkout") < position("denoland/setup-deno"),
+        "setup-deno reads {DENO_VERSION_FILE} from the workspace, so the checkout must come first"
     );
 }
 
