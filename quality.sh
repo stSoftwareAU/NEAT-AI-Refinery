@@ -40,6 +40,9 @@ if [[ "$SHELLCHECK_FAILED" -ne 0 ]]; then
 fi
 echo "shellcheck: all scripts passed"
 
+echo "Checking the Deno pin (NEAT-AI-core#1059)..."
+./scripts/check-deno-pin.sh
+
 echo "Checking scripts/runlib.sh already-installed contract (Issue #54)..."
 ./scripts/test-runlib.sh
 
