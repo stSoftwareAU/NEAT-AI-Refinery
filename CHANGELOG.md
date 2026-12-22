@@ -15,6 +15,9 @@ whenever that version moves; see `CONTRIBUTING.md` for how entries are added.
 ### Changed
 
 - Weekly Cargo dependency update (#99).
+- The Deno pin has one home: `.deno-version` and `scripts/check-deno-pin.sh`
+  are byte-for-byte copies of NEAT-AI-core's, refreshed on every PR by
+  `deno-pin-sync.yml`; `quality.sh` runs the check (NEAT-AI-core#1059).
 
 ## [0.1.15] - 2026-12-14
 

@@ -821,6 +821,7 @@ the full CI graph is still covered:
 | `soak.yml` | the production soak on macOS and Linux |
 | `benchmark.yml` | throughput, peak RSS and output size on macOS and Linux |
 | `cargo-upgrade.yml` | weekly dependency-refresh PR |
+| `deno-pin-sync.yml` | calls NEAT-AI-core's reusable workflow, which refreshes `.deno-version` and `scripts/check-deno-pin.sh` from NEAT-AI-core and runs the check |
 | `version-increment.yml` | auto-bumps `refinery/Cargo.toml`'s patch version when a PR changes `refinery/src/**`, `refinery/Cargo.toml` or `Cargo.lock`, fails on a version below the base branch, and releases `CHANGELOG.md`'s `[Unreleased]` under the version it settles on |
 
 On a PR, `sbom.yml` downloads the SBOM the latest successful push run on
@@ -851,7 +852,9 @@ digest alongside the `:<version>` tag that digest was resolved from
 is what a dependency updater resolves before rewriting the digest, so a tagless
 pin would silently freeze. `refinery/tests/workflow_pins.rs` enforces both on
 every `cargo test` run, so an unpinned action fails the build rather than a
-review.
+review. The one exception is a NEAT-AI-core reusable workflow referenced at
+`@Develop`, such as the one `deno-pin-sync.yml` calls: it copies NEAT-AI-core's
+`Develop` files, so pinning it to an older commit would only let the two drift.
 
 Refinery has no NEAT-AI-core path dependency, so — unlike the sibling
 projects — no workflow checks out a sibling repository.
