@@ -79,8 +79,17 @@ Pin every third-party action to a 40-character commit SHA with a trailing
 the `:<version>` tag it was resolved from (`image:1.2.3@sha256:…`) — the digest
 decides what runs, the tag is what a dependency updater resolves before
 rewriting the digest. Mutable tags and tagless digests are both rejected by
-`refinery/tests/workflow_pins.rs`. See the "Continuous integration" section of
-`README.md` for the gate layout.
+`refinery/tests/workflow_pins.rs`. The one exception is a NEAT-AI-core reusable
+workflow referenced at `@Develop`
+(`stSoftwareAU/NEAT-AI-core/.github/workflows/<name>.yml@Develop`), which copies
+core's `Develop` files and so must track `Develop`. See the "Continuous
+integration" section of `README.md` for the gate layout.
+
+Every `denoland/setup-deno` step reads `deno-version-file: .deno-version` after
+the job's checkout. `.deno-version` and `scripts/check-deno-pin.sh` are copied
+byte-for-byte from NEAT-AI-core `Develop` and never edited here — a Deno upgrade
+is one change in core, which `deno-pin-sync.yml` copies back onto each PR.
+`./quality.sh` runs the check; it needs `python3` with PyYAML.
 
 A Rust workflow gets its toolchain and Cargo caches — `~/.cargo` and `target/`
 — from the composite action `.github/actions/rust-setup`; change the pin or the
