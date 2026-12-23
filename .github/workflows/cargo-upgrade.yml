@@ -3,8 +3,9 @@ name: Cargo Dependency Updates
 # Weekly dependency refresh, mirroring the sibling NEAT-AI Rust subprojects:
 # `cargo upgrade` (compatible bumps) + `cargo update`, raised as a PR so the
 # normal gate (clippy -D warnings, tests, cargo-deny, cargo-audit) judges it.
-# This is the fleet's dependency-upgrade convention — Dependabot is not used,
-# so a single reviewed PR carries the whole refresh.
+# This is the fleet's dependency-upgrade convention — Dependabot is not used
+# for crates (it only moves the NEAT-AI-core Markdown lint pin,
+# NEAT-AI-core#1081), so a single reviewed PR carries the whole refresh.
 
 on:
   schedule:
