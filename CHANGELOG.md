@@ -10,6 +10,15 @@ whenever that version moves; see `CONTRIBUTING.md` for how entries are added.
 
 ## [Unreleased]
 
+### Changed
+
+- **The Deno pin is refreshed from NEAT-AI-core on every PR (NEAT-AI-core#1059).**
+  `.github/workflows/deno-pin-sync.yml` calls core's reusable Deno pin sync
+  workflow, which copies `.deno-version` and `scripts/check-deno-pin.sh` from
+  core `Develop`, commits any change onto the PR branch and runs the checker.
+  CI's Quality Checks job now runs the checker too, so it covers the Deno
+  setup in `_corpus-runner.yml` on every PR.
+
 ## [0.1.16] - 2026-12-21
 
 ### Changed

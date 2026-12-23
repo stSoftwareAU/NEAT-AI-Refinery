@@ -113,6 +113,12 @@ jobs:
       - name: cargo deny
         run: cargo deny check
 
+      # Canonical copy of NEAT-AI-core's checker (NEAT-AI-core#1059); its
+      # behaviour tests live in core. Covers the Deno setup in
+      # _corpus-runner.yml as well as every other workflow.
+      - name: Require setup-deno to install the family Deno pin in .deno-version
+        run: ./scripts/check-deno-pin.sh
+
       - name: Check formatting
         run: cargo fmt --all -- --check
 
