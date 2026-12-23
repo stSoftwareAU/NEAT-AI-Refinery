@@ -12,6 +12,13 @@ whenever that version moves; see `CONTRIBUTING.md` for how entries are added.
 
 ### Changed
 
+- **Markdown lint runs NEAT-AI-core's shared action (NEAT-AI-core#1079).**
+  The `markdownlint` job in `.github/workflows/markdown-lint.yml` now calls
+  `stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@Develop`, which
+  checks out without persisted credentials, sets up an exact patched Node and
+  runs the family's pinned markdownlint-cli2 against this repository's own
+  `.markdownlint-cli2.yaml`. The workflow pin test exempts exactly that action
+  reference.
 - **The Deno pin is refreshed from NEAT-AI-core on every PR (NEAT-AI-core#1059).**
   `.github/workflows/deno-pin-sync.yml` calls core's reusable Deno pin sync
   workflow, which copies `.deno-version` and `scripts/check-deno-pin.sh` from

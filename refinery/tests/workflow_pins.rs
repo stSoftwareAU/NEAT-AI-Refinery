@@ -29,7 +29,8 @@ struct Violation {
 /// trailing `# <version>` comment. Local actions and reusable workflows
 /// (`uses: ./…`) are exempt — they are versioned by this repository itself —
 /// and so are NEAT-AI-core's reusable workflows at `@Develop` (see
-/// [`is_core_reusable_workflow`]).
+/// [`is_core_reusable_workflow`]) and its Markdown lint action at `@Develop`
+/// (see [`is_core_markdown_lint_action`]).
 fn unpinned_uses(yaml: &str) -> Vec<Violation> {
     let mut violations = Vec::new();
 
@@ -46,7 +47,7 @@ fn unpinned_uses(yaml: &str) -> Vec<Violation> {
         }
 
         let (reference, comment) = split_comment(rest);
-        if is_core_reusable_workflow(reference) {
+        if is_core_reusable_workflow(reference) || is_core_markdown_lint_action(reference) {
             continue;
         }
         let Some((_, revision)) = reference.rsplit_once('@') else {
@@ -165,6 +166,15 @@ fn is_core_reusable_workflow(reference: &str) -> bool {
         .strip_suffix(".yml")
         .or_else(|| file.strip_suffix(".yaml"));
     matches!(name, Some(name) if !name.is_empty() && !name.contains(['/', '@']))
+}
+
+/// True for exactly NEAT-AI-core's family Markdown lint composite action at
+/// `@Develop` (NEAT-AI-core#1079). Every family repository's `markdownlint`
+/// job runs it, so a bump to the markdownlint-cli2, Node or action pins it
+/// holds is one change in core; core's `Develop` is review-protected. No
+/// other core action, ref or path qualifies.
+fn is_core_markdown_lint_action(reference: &str) -> bool {
+    reference == "stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@Develop"
 }
 
 fn is_commit_sha(revision: &str) -> bool {
@@ -357,6 +367,24 @@ fn only_core_reusable_workflows_at_develop_are_exempt() {
         "      - uses: stSoftwareAU/NEAT-AI-core@Develop\n",
     );
     assert_eq!(unpinned_uses(yaml).len(), 6);
+}
+
+#[test]
+fn core_markdown_lint_action_at_develop_is_exempt() {
+    let yaml = "      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@Develop\n";
+    assert_eq!(unpinned_uses(yaml), Vec::new());
+}
+
+#[test]
+fn only_the_core_markdown_lint_action_at_develop_is_exempt() {
+    let yaml = concat!(
+        "      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@main\n",
+        "      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint\n",
+        "      - uses: stSoftwareAU/NEAT-AI-other/.github/actions/markdown-lint@Develop\n",
+        "      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint/sub@Develop\n",
+        "      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/other@Develop\n",
+    );
+    assert_eq!(unpinned_uses(yaml).len(), 5);
 }
 
 #[test]
