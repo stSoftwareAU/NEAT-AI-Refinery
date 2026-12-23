@@ -1,7 +1,8 @@
 name: Markdown Lint
 
-# Runs `markdownlint-cli2` against the repository's `.markdownlint-cli2.yaml`
-# config so style regressions in README/docs surface before merge.
+# Runs NEAT-AI-core's Markdown lint action (markdownlint-cli2) against the
+# repository's `.markdownlint-cli2.yaml` config so style regressions in
+# README/docs surface before merge.
 #
 # This is a checker, so it gates the pull request only — a post-merge push run
 # on `Develop` would duplicate the check that already gated the PR.
@@ -27,19 +28,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Checkout code
-        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd  # v5
-        with:
-          # Read-only lint job — the GITHUB_TOKEN must not be persisted.
-          persist-credentials: false
-
-      - name: Setup Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e  # v6
-        with:
-          node-version: "lts/*"
-
-      - name: Install markdownlint-cli2
-        run: npm install -g markdownlint-cli2@0.22.1  # pinned
-
-      - name: Run markdownlint-cli2
-        run: markdownlint-cli2
+      # NEAT-AI-core#1079: the family's one Markdown lint lives in core. The
+      # composite action checks out without persisted credentials, sets up an
+      # exact patched Node and runs the family's pinned markdownlint-cli2
+      # against this repository's own `.markdownlint-cli2.yaml`. It is pinned to
+      # a core commit because the organisation requires SHA-pinned actions;
+      # moving the lint forward means moving this SHA.
+      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@ed07dd6049a9a8a080e7cbf712a879c1082f6478  # NEAT-AI-core Develop 2026-12-23
