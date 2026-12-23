@@ -35,4 +35,4 @@ jobs:
       # `@Develop` so a bump is one change in core; Develop is review-protected.
       # Semgrep's mutable-tag rule is silenced for this one first-party line
       # only, for the same reason; every third-party `uses:` stays SHA-pinned.
-      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@ed07dd6049a9a8a080e7cbf712a879c1082f6478  # Develop (diagnostic pin)
+      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@Develop  # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
