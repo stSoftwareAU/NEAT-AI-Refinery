@@ -12,6 +12,9 @@ whenever that version moves; see `CONTRIBUTING.md` for how entries are added.
 
 ### Security
 
+- **A crashed Semgrep scan now fails its check (NEAT-AI#4425).** `semgrep ci`
+  exits 0 by default when Semgrep itself fails, so the check could pass without a
+  completed scan. `semgrep.yml` now passes `--no-suppress-errors`.
 - **CI fixes from the family's security scan (NEAT-AI-Backpropagation#251, #258
   and #260).** `cargo-upgrade.yml` holds a crates.io version at the newest one at
   least 24 hours old, through NEAT-AI-core's `scripts/family-pins.sh`, which
