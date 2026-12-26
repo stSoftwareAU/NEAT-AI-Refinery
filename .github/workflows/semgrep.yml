@@ -3,8 +3,9 @@ name: Semgrep
 # Semgrep SAST gate for pull requests.
 #
 # Semgrep runs via the official container — upstream's recommended PR-scan
-# integration, equivalent to `semgrep/semgrep-action@v1`, which consumes
-# `SEMGREP_APP_TOKEN` and executes `semgrep ci --config <ruleset>`.
+# integration, equivalent to `semgrep/semgrep-action@v1`, which executes
+# `semgrep ci --config <ruleset>`. The job gets no `SEMGREP_APP_TOKEN`:
+# `semgrep ci` refuses `--config` when that token is set.
 #
 # The image is pinned by digest: Docker tags are mutable, so an attacker who
 # compromised the `semgrep/semgrep` namespace could re-push the tag to point at
@@ -45,5 +46,3 @@ jobs:
 
       - name: Run Semgrep
         run: semgrep ci --config p/default
-        env:
-          SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}

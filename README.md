@@ -737,13 +737,14 @@ is caller-owned and cached. Installed binaries and stamps, toolchains, training
 data and resume state are outside this lifecycle. A `target/` left by an older
 install is not deleted automatically; remove it by hand once.
 
-Neither helper is Refinery's to edit. `scripts/runlib.sh` and
-`scripts/cargo-build-cleanup.sh` are each copied byte-for-byte from
+Neither helper is Refinery's to edit. `scripts/runlib.sh`,
+`scripts/cargo-build-cleanup.sh` and `scripts/family-pins.sh`, which holds new
+crates back in `cargo-upgrade.yml`, are each copied byte-for-byte from
 [NEAT-AI-core](https://github.com/stSoftwareAU/NEAT-AI-core) `Develop`
 (core #680 and #914), which is where every NEAT-AI Rust sibling takes them
 from — behaviour changes are made there and re-copied outward. CI holds the
-copies honest: the `family-sync` job fetches core's versions of both files on
-every PR, commits a refresh of either onto the PR branch when they differ, and
+copies honest: the `family-sync` job fetches core's versions of all three on
+every PR, commits a refresh of any onto the PR branch when they differ, and
 then fails the run. The failure is the point — the refreshed bytes were pushed,
 not gated, so the re-run is what puts them through `shell-checks` and the test
 scripts. A downstream edit is therefore reverted by the next PR, not silently
@@ -791,7 +792,7 @@ flowchart LR
     V[validation<br/>required files, cargo metadata] --> Q[quality<br/>cargo-deny, fmt, clippy, build, test, doc]
     V --> S[security<br/>rustsec/audit-check]
     SH[shell-checks<br/>bash -n, shellcheck, runlib, cargo-build-cleanup, auto-version, changelog-release, sbom-diff]
-    FS[family-sync<br/>refresh scripts/runlib.sh and scripts/cargo-build-cleanup.sh from NEAT-AI-core]
+    FS[family-sync<br/>refresh runlib.sh, cargo-build-cleanup.sh and family-pins.sh from NEAT-AI-core]
     Q --> R[ci-required]
     S --> R
     SH --> R
@@ -799,8 +800,8 @@ flowchart LR
 ```
 
 The `family-sync` job fails the PR when the canonical copy cannot be fetched —
-a fetch that quietly produced nothing would leave a stale `scripts/runlib.sh`
-or `scripts/cargo-build-cleanup.sh` looking freshly verified — and again when it found drift, whether or not it
+a fetch that quietly produced nothing would leave a stale copy looking freshly
+verified — and again when it found drift, whether or not it
 managed to correct it. Fork PRs are compared like any other; only the push
 back is skipped, since a fork's branch cannot be written to.
 
@@ -820,7 +821,7 @@ the full CI graph is still covered:
 | `parity.yml` | sampler parity against GRQ and `evolveDir` consumption |
 | `soak.yml` | the production soak on macOS and Linux |
 | `benchmark.yml` | throughput, peak RSS and output size on macOS and Linux |
-| `cargo-upgrade.yml` | weekly dependency-refresh PR |
+| `cargo-upgrade.yml` | weekly dependency-refresh PR; holds a crates.io version at the newest one at least 24 hours old |
 | `deno-pin-sync.yml` | calls NEAT-AI-core's reusable workflow, which refreshes `.deno-version` and `scripts/check-deno-pin.sh` from NEAT-AI-core and runs the check |
 | `version-increment.yml` | auto-bumps `refinery/Cargo.toml`'s patch version when a PR changes `refinery/src/**`, `refinery/Cargo.toml` or `Cargo.lock`, fails on a version below the base branch, and releases `CHANGELOG.md`'s `[Unreleased]` under the version it settles on |
 
@@ -852,9 +853,9 @@ digest alongside the `:<version>` tag that digest was resolved from
 is what a dependency updater resolves before rewriting the digest, so a tagless
 pin would silently freeze. `refinery/tests/workflow_pins.rs` enforces both on
 every `cargo test` run, so an unpinned action fails the build rather than a
-review. The one exception is a NEAT-AI-core reusable workflow referenced at
-`@Develop`, such as the one `deno-pin-sync.yml` calls: it copies NEAT-AI-core's
-`Develop` files, so pinning it to an older commit would only let the two drift.
+review. NEAT-AI-core's reusable workflows are pinned too, because the one
+`deno-pin-sync.yml` calls receives this repository's push credentials.
+Dependabot moves that pin to each new core release.
 
 Refinery has no NEAT-AI-core path dependency, so — unlike the sibling
 projects — no workflow checks out a sibling repository.

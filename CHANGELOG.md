@@ -10,6 +10,17 @@ whenever that version moves; see `CONTRIBUTING.md` for how entries are added.
 
 ## [Unreleased]
 
+### Security
+
+- **CI fixes from the family's security scan (NEAT-AI-Backpropagation#251, #258
+  and #260).** `cargo-upgrade.yml` holds a crates.io version at the newest one at
+  least 24 hours old, through NEAT-AI-core's `scripts/family-pins.sh`, which
+  `family-sync` now keeps in step with the other two canonical scripts.
+  `deno-pin-sync.yml` pins core's reusable workflow by commit SHA, because it
+  receives the push credentials, and `workflow_pins.rs` no longer lets a core
+  workflow follow `@Develop`. The Semgrep job no longer receives a token that
+  would have stopped its scan.
+
 ### Changed
 
 - **Dependabot moves the Markdown lint pin to each core release

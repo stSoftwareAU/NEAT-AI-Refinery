@@ -34,17 +34,17 @@ chmod +x "$work/bin/curl"
 cd "$work/repo"
 sync() { : > "$GITHUB_OUTPUT"; bash "$repo/scripts/sync-core-scripts.sh" sync; }
 gate() { DRIFTED="$1" bash "$repo/scripts/sync-core-scripts.sh" gate; }
-for name in runlib.sh cargo-build-cleanup.sh; do
+for name in runlib.sh cargo-build-cleanup.sh family-pins.sh; do
   printf '#!/usr/bin/env bash\necho old\n' > "scripts/$name"
   printf '#!/usr/bin/env bash\necho %s\n' "$name" > "$REMOTE/$name"
 done
-# Second fetch fails: first local copy must remain untouched.
+# Second fetch fails: no local copy may change.
 mv "$REMOTE/cargo-build-cleanup.sh" "$work/saved"
 if sync; then echo 'missing second script accepted' >&2; exit 1; fi
 grep -q 'echo old' scripts/runlib.sh
 grep -q 'echo old' scripts/cargo-build-cleanup.sh
 test ! -s "$GITHUB_OUTPUT"
-# Empty or malformed successful responses are also refused before either copy changes.
+# Empty or malformed successful responses are also refused before any copy changes.
 : > "$REMOTE/cargo-build-cleanup.sh"
 if sync; then echo 'empty script accepted' >&2; exit 1; fi
 grep -q 'echo old' scripts/runlib.sh
@@ -53,7 +53,7 @@ if sync; then echo 'invalid script accepted' >&2; exit 1; fi
 grep -q 'echo old' scripts/runlib.sh
 mv "$work/saved" "$REMOTE/cargo-build-cleanup.sh"
 sync
-for name in runlib.sh cargo-build-cleanup.sh; do
+for name in runlib.sh cargo-build-cleanup.sh family-pins.sh; do
   cmp "$REMOTE/$name" "scripts/$name"
   test -x "scripts/$name"
 done
@@ -69,4 +69,4 @@ sync
 test "$(cat "$GITHUB_OUTPUT")" = drifted=true
 cmp "$REMOTE/cargo-build-cleanup.sh" scripts/cargo-build-cleanup.sh
 if gate true; then exit 1; fi
-echo 'PASS canonical pair sync, no partial refresh, drift and clean gates'
+echo 'PASS canonical script sync, no partial refresh, drift and clean gates'

@@ -412,6 +412,22 @@ fn cargo_upgrade_branch_matches_the_weekly_changelog_entry_guard() {
     );
 }
 
+/// A crate published minutes ago has been looked at by nobody, so the refresh
+/// holds it back before it opens its PR (NEAT-AI-Backpropagation#260).
+#[test]
+fn cargo_upgrade_holds_fresh_crates_before_opening_its_pr() {
+    let yaml = workflow("cargo-upgrade.yml");
+    let at = |needle: &str| {
+        yaml.find(needle)
+            .unwrap_or_else(|| panic!("cargo-upgrade.yml must contain `{needle}`"))
+    };
+    let before = at("cp Cargo.lock \"$RUNNER_TEMP/Cargo.lock.before\"");
+    let update = at("          cargo update\n");
+    let hold = at("./scripts/family-pins.sh --hold-fresh \"$RUNNER_TEMP/Cargo.lock.before\"");
+    let raise = at("uses: peter-evans/create-pull-request@");
+    assert!(before < update && update < hold && hold < raise);
+}
+
 #[test]
 fn job_block_stops_at_the_next_job() {
     let yaml = concat!(

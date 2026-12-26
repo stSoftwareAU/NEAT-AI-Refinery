@@ -79,10 +79,8 @@ Pin every third-party action to a 40-character commit SHA with a trailing
 the `:<version>` tag it was resolved from (`image:1.2.3@sha256:…`) — the digest
 decides what runs, the tag is what a dependency updater resolves before
 rewriting the digest. Mutable tags and tagless digests are both rejected by
-`refinery/tests/workflow_pins.rs`. The one exception is a NEAT-AI-core reusable
-workflow referenced at `@Develop`
-(`stSoftwareAU/NEAT-AI-core/.github/workflows/<name>.yml@Develop`), which copies
-core's `Develop` files and so must track `Develop`. See the "Continuous
+`refinery/tests/workflow_pins.rs`, NEAT-AI-core's reusable workflows included.
+See the "Continuous
 integration" section of `README.md` for the gate layout.
 
 Every `denoland/setup-deno` step reads `deno-version-file: .deno-version` after
@@ -104,7 +102,7 @@ than repeating its setup; `refinery/tests/corpus_runner.rs` holds that line.
 ## Rust build output ownership
 
 `scripts/cargo-build-cleanup.sh` is also owned by NEAT-AI-core and copied
-byte-for-byte with `scripts/runlib.sh`. The quality gate uses it to retain
+byte-for-byte with `scripts/runlib.sh` and `scripts/family-pins.sh`. The quality gate uses it to retain
 private Cargo outputs for the duration of the checks, then reclaim them on
 success, failure or interruption. Later runs reclaim abandoned owned outputs
 without deleting active builds, operator-provided targets, installed binaries,

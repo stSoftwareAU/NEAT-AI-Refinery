@@ -260,8 +260,8 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add scripts/runlib.sh scripts/cargo-build-cleanup.sh
-          git commit -m "🪒 sync scripts/runlib.sh and scripts/cargo-build-cleanup.sh from NEAT-AI-core Develop"
+          git add scripts/runlib.sh scripts/cargo-build-cleanup.sh scripts/family-pins.sh
+          git commit -m "🪒 sync the canonical scripts from NEAT-AI-core Develop"
           # `base64 | tr -d '\n'` rather than GNU-only `base64 -w0`, and the
           # encoded credential is masked: the runner's masker knows the secret,
           # not its base64, so an unmasked value would survive any later echo.
