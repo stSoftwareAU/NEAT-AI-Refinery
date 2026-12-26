@@ -5,7 +5,9 @@ name: Semgrep
 # Semgrep runs via the official container — upstream's recommended PR-scan
 # integration, equivalent to `semgrep/semgrep-action@v1`, which executes
 # `semgrep ci --config <ruleset>`. The job gets no `SEMGREP_APP_TOKEN`:
-# `semgrep ci` refuses `--config` when that token is set.
+# `semgrep ci` refuses `--config` when that token is set. `--no-suppress-errors`
+# makes the job fail when Semgrep itself fails; by default `semgrep ci` exits 0
+# there, so a crashed scan would pass.
 #
 # The image is pinned by digest: Docker tags are mutable, so an attacker who
 # compromised the `semgrep/semgrep` namespace could re-push the tag to point at
@@ -45,4 +47,4 @@ jobs:
           persist-credentials: false
 
       - name: Run Semgrep
-        run: semgrep ci --config p/default
+        run: semgrep ci --config p/default --no-suppress-errors
