@@ -14,10 +14,11 @@ whenever that version moves; see `CONTRIBUTING.md` for how entries are added.
 
 - **Dependabot moves the Markdown lint pin to each core release
   (NEAT-AI-core#1081).** The new `.github/dependabot.yml` runs the
-  `github-actions` updater weekly, allowed only NEAT-AI-core, with a seven-day
-  cooldown. The pin's trailing comment now names the core release the SHA is
-  (`v0.47.15`), so Dependabot rewrites the SHA and the comment together
-  instead of someone editing them by hand.
+  `github-actions` updater weekly, allowed only NEAT-AI-core, with no cooldown
+  for `stSoftwareAU` modules (NEAT-AI-Backpropagation#261). The pin's trailing
+  comment now names the core release the SHA is (`v0.47.15`), so Dependabot
+  rewrites the SHA and the comment together instead of someone editing them by
+  hand.
 - **Markdown lint runs NEAT-AI-core's shared action (NEAT-AI-core#1079).**
   The `markdownlint` job in `.github/workflows/markdown-lint.yml` now calls
   `stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint`, pinned to a core
