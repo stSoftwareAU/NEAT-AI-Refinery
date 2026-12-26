@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Fetch the canonical pair completely before modifying either local copy.
+# Fetch every canonical script completely before modifying any local copy.
 set -euo pipefail
 case "${1:-}" in
   sync)
     : "${RUNNER_TEMP:?runner temp is required}" "${GITHUB_OUTPUT:?GitHub output is required}"
     canonical_base=https://raw.githubusercontent.com/stSoftwareAU/NEAT-AI-core/Develop/scripts
-    for name in runlib.sh cargo-build-cleanup.sh; do
+    for name in runlib.sh cargo-build-cleanup.sh family-pins.sh; do
       url="$canonical_base/$name"
       if ! curl --fail --silent --show-error --location --retry 3 --retry-delay 5 --max-time 60 \
         --output "$RUNNER_TEMP/$name" "$url"; then
@@ -20,7 +20,7 @@ case "${1:-}" in
       fi
     done
     drifted=false
-    for name in runlib.sh cargo-build-cleanup.sh; do
+    for name in runlib.sh cargo-build-cleanup.sh family-pins.sh; do
       local_copy="scripts/$name"
       fetched="$RUNNER_TEMP/$name"
       if cmp -s "$fetched" "$local_copy"; then

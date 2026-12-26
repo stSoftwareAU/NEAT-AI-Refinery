@@ -27,9 +27,7 @@ struct Violation {
 
 /// Returns every `uses:` reference in `yaml` that is not SHA-pinned with a
 /// trailing `# <version>` comment. Local actions and reusable workflows
-/// (`uses: ./…`) are exempt — they are versioned by this repository itself —
-/// and so are NEAT-AI-core's reusable workflows at `@Develop` (see
-/// [`is_core_reusable_workflow`]).
+/// (`uses: ./…`) are exempt — they are versioned by this repository itself.
 fn unpinned_uses(yaml: &str) -> Vec<Violation> {
     let mut violations = Vec::new();
 
@@ -46,9 +44,6 @@ fn unpinned_uses(yaml: &str) -> Vec<Violation> {
         }
 
         let (reference, comment) = split_comment(rest);
-        if is_core_reusable_workflow(reference) {
-            continue;
-        }
         let Some((_, revision)) = reference.rsplit_once('@') else {
             violations.push(Violation {
                 line: index + 1,
@@ -147,24 +142,6 @@ fn split_comment(value: &str) -> (&str, Option<&str>) {
         }
         None => (value.trim(), None),
     }
-}
-
-/// True for a first-party NEAT-AI-core reusable workflow referenced at
-/// `@Develop` (NEAT-AI-core#1059). Such a workflow copies NEAT-AI-core's
-/// `Develop` files into this repository, so pinning it to an older commit
-/// would only let the copier and the files it copies drift. Only a workflow
-/// file directly under `.github/workflows/` of that one repository qualifies.
-fn is_core_reusable_workflow(reference: &str) -> bool {
-    let Some(path) = reference.strip_prefix("stSoftwareAU/NEAT-AI-core/.github/workflows/") else {
-        return false;
-    };
-    let Some(file) = path.strip_suffix("@Develop") else {
-        return false;
-    };
-    let name = file
-        .strip_suffix(".yml")
-        .or_else(|| file.strip_suffix(".yaml"));
-    matches!(name, Some(name) if !name.is_empty() && !name.contains(['/', '@']))
 }
 
 fn is_commit_sha(revision: &str) -> bool {
@@ -337,26 +314,17 @@ fn local_actions_and_reusable_workflows_are_exempt() {
     assert_eq!(unpinned_uses(yaml), Vec::new());
 }
 
+/// `deno-pin-sync.yml` hands NEAT-AI-core's reusable workflow this repository's
+/// push credentials, so a moving branch is no more acceptable there than on a
+/// third-party action (NEAT-AI-Backpropagation#258).
 #[test]
-fn core_reusable_workflow_at_develop_is_exempt() {
-    let yaml = concat!(
-        "    uses: stSoftwareAU/NEAT-AI-core/.github/workflows/deno-pin-sync.yml@Develop\n",
-        "    uses: stSoftwareAU/NEAT-AI-core/.github/workflows/other.yaml@Develop\n",
+fn core_reusable_workflow_at_develop_is_reported() {
+    let uses = "    uses: stSoftwareAU/NEAT-AI-core/.github/workflows/deno-pin-sync.yml";
+    assert_eq!(unpinned_uses(&format!("{uses}@Develop\n")).len(), 1);
+    assert_eq!(
+        unpinned_uses(&format!("{uses}@{} # v0.47.19\n", "a".repeat(40))),
+        Vec::new()
     );
-    assert_eq!(unpinned_uses(yaml), Vec::new());
-}
-
-#[test]
-fn only_core_reusable_workflows_at_develop_are_exempt() {
-    let yaml = concat!(
-        "    uses: stSoftwareAU/NEAT-AI-core/.github/workflows/deno-pin-sync.yml@main\n",
-        "    uses: stSoftwareAU/NEAT-AI-other/.github/workflows/deno-pin-sync.yml@Develop\n",
-        "    uses: stSoftwareAU/NEAT-AI-core/.github/actions/setup/action.yml@Develop\n",
-        "    uses: stSoftwareAU/NEAT-AI-core/.github/workflows/sub/x.yml@Develop\n",
-        "    uses: stSoftwareAU/NEAT-AI-core/.github/workflows/.yml@Develop\n",
-        "      - uses: stSoftwareAU/NEAT-AI-core@Develop\n",
-    );
-    assert_eq!(unpinned_uses(yaml).len(), 6);
 }
 
 #[test]
