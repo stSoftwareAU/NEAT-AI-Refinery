@@ -118,6 +118,14 @@ fn version_increment_covers_milestone_branches() {
     );
 }
 
+#[test]
+fn codeql_scans_milestone_pull_requests() {
+    assert!(
+        workflow("codeql.yml").contains("    branches: [Develop, \"milestone/*\"]"),
+        "codeql.yml must scan PRs into milestone/* as well as Develop"
+    );
+}
+
 /// The same-repo guard belongs on the push, not on the job: a fork PR cannot
 /// receive a pushed commit, but the checks that need no write access — the
 /// downgrade check, and the byte-for-byte comparison against core — must still
