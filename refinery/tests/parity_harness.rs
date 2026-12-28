@@ -2,9 +2,10 @@
 //!
 //! GRQ's sampler is retired. What it published over this harness' fixed
 //! corpora is stored in `parity/golden` (see `docs/parity-harness.md` for how
-//! it was recorded), and every comparison test holds the invariants issue #5
-//! lists against both Refinery's output and that stored one, after checking
-//! the corpus just built is the one the stored result was read from.
+//! it was recorded). The comparison tests hold Refinery's output and that
+//! stored one to the same invariants from issue #5, after checking the corpus
+//! just built is the one the stored result was read from. How a corpus is
+//! published can only be tested for Refinery.
 //!
 //! Byte-for-byte equality is deliberately **not** the target: the two draw
 //! from different random generators. What is compared is the contract a caller
@@ -130,9 +131,8 @@ fn run_deno(script: &str, permissions: &[&str], args: &[&str]) -> String {
     stdout
 }
 
-/// The stored reference and the result it holds for one fixture and rate.
+/// The stored result for one fixture and rate.
 struct Golden {
-    reference: StoredReference,
     result: StoredResult,
 }
 
@@ -156,16 +156,15 @@ impl Golden {
         result
             .check_source(&CorpusDigest::of(source).expect("digest the fixture"))
             .expect("the stored result is of this very corpus");
-        Self { reference, result }
+        Self { result }
     }
 
     /// Writes the stored output into `output` under its published name.
     fn write_to(&self, output: &Path) {
         fs::create_dir_all(output).expect("create the output directory");
-        let bytes = self
-            .reference
-            .output(&self.result)
-            .expect("read the stored output");
+        let name = self.result.stored_as.as_ref().expect("a stored output");
+        // Loading the reference checked this file's size and SHA-256.
+        let bytes = fs::read(parity_dir().join("golden").join(name)).expect("read it");
         fs::write(output.join(&self.result.output.name), bytes).expect("write the stored output");
     }
 }
@@ -636,7 +635,25 @@ fn an_unreadable_stored_reference_is_refused() {
             detail.contains(name) && detail.contains("is not a regular file"),
             "{detail}"
         );
+
+        // A missing component, then `..`, then a link out of the directory.
+        let traversal = "missing/../link/outside.bin";
+        let named = edited_reference(&temp.path().join("traversal"), Some(name), |record| {
+            record["stored_as"] = traversal.into();
+        });
+        std::os::unix::fs::symlink(temp.path(), named.join("link")).expect("link outside");
+        let detail = load_refusal(&named);
+        assert!(
+            detail.contains(traversal) && detail.contains("not a plain file name"),
+            "{detail}"
+        );
     }
+
+    let shapeless = edited_reference(&temp.path().join("shapeless"), Some(name), |record| {
+        record["corpus"]["inputs"] = 0.into();
+    });
+    let error = StoredReference::load(&shapeless).expect_err("no record has zero inputs");
+    assert!(matches!(error, SoakError::Corpus { .. }), "{error:?}");
 
     let malformed = copy_of_stored(&temp.path().join("malformed"));
     fs::write(malformed.join("reference.json"), "{").expect("truncate the index");

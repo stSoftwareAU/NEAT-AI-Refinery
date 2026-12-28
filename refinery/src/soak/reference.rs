@@ -8,7 +8,7 @@
 //! ([`StoredResult::check_source`]).
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
@@ -191,7 +191,6 @@ struct Index {
 /// A loaded and verified stored reference directory.
 #[derive(Debug)]
 pub struct StoredReference {
-    directory: PathBuf,
     index: Index,
 }
 
@@ -202,16 +201,16 @@ impl StoredReference {
     ///
     /// Returns [`SoakError::Io`] or [`SoakError::Json`] when the index or a
     /// stored output cannot be read, [`SoakError::Corpus`] when a result's
-    /// record shape is not a valid one, and [`SoakError::Invariant`] when a
-    /// result's counts disagree with its size, or [`Self::output`] refuses its
-    /// stored file.
+    /// record shape is not a valid one, [`SoakError::Manifest`] when a stored
+    /// output cannot be hashed, and [`SoakError::Invariant`] when a result's
+    /// counts disagree with its size, or its stored output is not named by a
+    /// plain file name, is not a regular file, or has another size or SHA-256.
     pub fn load(directory: impl AsRef<Path>) -> Result<Self, SoakError> {
-        let directory = directory.as_ref().to_path_buf();
+        let directory = directory.as_ref();
         let path = directory.join(INDEX_FILE);
         let bytes = fs::read(&path).map_err(|e| SoakError::io(&path, e))?;
         let reference = Self {
             index: serde_json::from_slice(&bytes)?,
-            directory,
         };
 
         for result in &reference.index.results {
@@ -229,8 +228,8 @@ impl StoredReference {
                     ),
                 ));
             }
-            if result.stored_as.is_some() {
-                reference.output(result)?;
+            if let Some(name) = &result.stored_as {
+                check_output(directory, name, &result.output)?;
             }
         }
         Ok(reference)
@@ -303,64 +302,49 @@ impl StoredReference {
                 )
             })
     }
+}
 
-    /// The bytes of a committed output, verified against the index.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`SoakError::Io`] when the file cannot be read and
-    /// [`SoakError::Invariant`] when none is committed, its name is not a
-    /// plain file name, it is not a regular file, or its size or SHA-256 is not the recorded one.
-    pub fn output(&self, result: &StoredResult) -> Result<Vec<u8>, SoakError> {
-        let name = result.stored_as.as_ref().ok_or_else(|| {
-            SoakError::invariant(
-                CHECK,
-                format!(
-                    "the output for {} is not committed, only its checksum",
-                    result.corpus.describe(result.rate)
-                ),
-            )
-        })?;
-        if !is_plain_file_name(name) {
-            return Err(SoakError::invariant(
-                CHECK,
-                format!("{INDEX_FILE} names {name:?}, which is not a plain file name"),
-            ));
-        }
-        let path = self.directory.join(name);
-        // Not followed: a link here could lead out of the directory.
-        let found = fs::symlink_metadata(&path).map_err(|e| SoakError::io(&path, e))?;
-        if !found.is_file() {
-            return Err(SoakError::invariant(
-                CHECK,
-                format!("{} is not a regular file", path.display()),
-            ));
-        }
-        let bytes = fs::read(&path).map_err(|e| SoakError::io(&path, e))?;
-        if bytes.len() as u64 != result.output.bytes {
-            return Err(SoakError::invariant(
-                CHECK,
-                format!(
-                    "{}: its size is {} bytes, {INDEX_FILE} records {}",
-                    path.display(),
-                    bytes.len(),
-                    result.output.bytes
-                ),
-            ));
-        }
-        let sha256 = Checksum::of_file(&path)?.value;
-        if sha256 != result.output.sha256 {
-            return Err(SoakError::invariant(
-                CHECK,
-                format!(
-                    "{}: its SHA-256 is {sha256}, {INDEX_FILE} records {}",
-                    path.display(),
-                    result.output.sha256
-                ),
-            ));
-        }
-        Ok(bytes)
+/// Refuses the committed output `name` unless it is the file `recorded`
+/// describes.
+fn check_output(directory: &Path, name: &str, recorded: &FileDigest) -> Result<(), SoakError> {
+    if !is_plain_file_name(name) {
+        return Err(SoakError::invariant(
+            CHECK,
+            format!("{INDEX_FILE} names {name:?}, which is not a plain file name"),
+        ));
     }
+    let path = directory.join(name);
+    // Not followed: a link here could lead out of the directory.
+    let found = fs::symlink_metadata(&path).map_err(|e| SoakError::io(&path, e))?;
+    if !found.is_file() {
+        return Err(SoakError::invariant(
+            CHECK,
+            format!("{} is not a regular file", path.display()),
+        ));
+    }
+    if found.len() != recorded.bytes {
+        return Err(SoakError::invariant(
+            CHECK,
+            format!(
+                "{}: its size is {} bytes, {INDEX_FILE} records {}",
+                path.display(),
+                found.len(),
+                recorded.bytes
+            ),
+        ));
+    }
+    let sha256 = Checksum::of_file(&path)?.value;
+    if sha256 != recorded.sha256 {
+        return Err(SoakError::invariant(
+            CHECK,
+            format!(
+                "{}: its SHA-256 is {sha256}, {INDEX_FILE} records {}",
+                path.display(),
+                recorded.sha256
+            ),
+        ));
+    }
+    Ok(())
 }
 
 /// Everything a harness reports the retired sampler with.
@@ -440,7 +424,6 @@ mod tests {
 
     fn reference(timings: Vec<StoredTiming>) -> StoredReference {
         StoredReference {
-            directory: PathBuf::new(),
             index: Index {
                 provenance: Provenance {
                     script: "script".to_string(),
@@ -484,7 +467,7 @@ mod tests {
         }
     }
 
-    fn result(source: &[&str], stored_as: Option<&str>) -> StoredResult {
+    fn result(source: &[&str]) -> StoredResult {
         StoredResult {
             corpus: corpus(),
             rate: 0.5,
@@ -492,7 +475,7 @@ mod tests {
             records_read: 800,
             records_written: 392,
             output: file("sample-50.bin"),
-            stored_as: stored_as.map(str::to_string),
+            stored_as: None,
         }
     }
 
@@ -504,7 +487,7 @@ mod tests {
 
     #[test]
     fn names_what_differs_in_a_source_corpus() {
-        let stored = result(&["a.bin", "b.bin"], None);
+        let stored = result(&["a.bin", "b.bin"]);
 
         stored
             .check_source(&digest(&["a.bin", "b.bin"]))
@@ -554,8 +537,7 @@ mod tests {
             "/etc/hostname",
             "..\\sample-50.bin",
         ] {
-            let error = reference(Vec::new())
-                .output(&result(&[], Some(name)))
+            let error = check_output(Path::new(""), name, &file("sample-50.bin"))
                 .expect_err("only a plain file name is joined to the directory");
             assert!(
                 error.to_string().contains("not a plain file name"),
@@ -563,19 +545,6 @@ mod tests {
             );
         }
         assert!(is_plain_file_name("fixture-1x200_sample-50.bin"));
-    }
-
-    #[test]
-    fn refuses_to_read_an_output_that_is_not_committed() {
-        let error = reference(Vec::new())
-            .output(&result(&[], None))
-            .expect_err("only its checksum is stored");
-        assert!(
-            error
-                .to_string()
-                .contains("is not committed, only its checksum"),
-            "{error}"
-        );
     }
 
     #[test]

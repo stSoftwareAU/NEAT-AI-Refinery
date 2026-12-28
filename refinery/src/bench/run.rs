@@ -54,8 +54,8 @@ pub struct BenchConfig {
 ///
 /// Returns [`BenchError::Config`] when the run would measure nothing or the
 /// reference has no case to mirror, [`BenchError::Measure`] when a measured
-/// process cannot be started or fails, or the stored reference does not answer
-/// for this corpus, [`BenchError::Invariant`] when a case or the stored result
+/// process cannot be started or fails, or the stored reference cannot be read,
+/// fails its own checks or does not answer for this corpus, [`BenchError::Invariant`] when a case or the stored result
 /// did not read the whole corpus or published bytes that disagree with its own
 /// manifest, and [`BenchError::Io`] when the workspace cannot be prepared.
 pub fn bench(config: &BenchConfig) -> Result<BenchReport, BenchError> {

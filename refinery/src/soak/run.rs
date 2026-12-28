@@ -50,8 +50,9 @@ pub struct SoakConfig {
 /// [`SoakError::CommandFailed`] when a sampling round failed;
 /// [`SoakError::Spawn`] when the sampler or the consumer check cannot be
 /// started; [`SoakError::Io`] when the workspace cannot be prepared or the
-/// stored reference cannot be read; and [`SoakError::Json`] when the stored
-/// reference's index is malformed.
+/// stored reference cannot be read; and [`SoakError::Json`] or
+/// [`SoakError::Corpus`] when the stored reference's index is malformed or
+/// holds an invalid record shape.
 pub fn soak(config: &SoakConfig) -> Result<SoakReport, SoakError> {
     let workspace = &config.workspace;
     let logs = workspace.join("logs");
