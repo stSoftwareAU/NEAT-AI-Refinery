@@ -171,8 +171,8 @@ from the Standards review and do not change the entries above.
   comments and figures, Australian English, secrets.
 
 The first two fixed entries came from a review at `e88f1f4`. The others came
-from six later rounds, the last over `87dd224`, where only the first entry
-still stood. The reviewers were not shown this summary file.
+from six later rounds, the last over `87dd224`, where only the first entry still
+stood. The reviewers were not shown this summary file.
 
 ## Test Plan
 
