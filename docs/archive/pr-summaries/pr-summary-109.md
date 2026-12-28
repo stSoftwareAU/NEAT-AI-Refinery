@@ -171,7 +171,8 @@ reviewers were not shown this summary file.
 ## PR #112 feedback validation
 
 - `cargo test --test corpus_runner --test parity_harness --test benchmark_evidence`
-  passed on the earlier feedback head, as did `cargo test --lib bench::baseline`.
+  passed on the earlier feedback head, as did
+  `cargo test --lib bench::baseline`.
 - `cargo clippy --workspace --all-targets --all-features -- -D warnings`,
   `cargo fmt --all -- --check`, ShellCheck for `bench/run.sh` and `actionlint`
   passed.
@@ -242,8 +243,8 @@ reviewers were not shown this summary file.
   reading; deterministic concurrent growth is not staged by the fixture.
 - Read `docs/benchmarks.md`, baseline and speedup gate sections; updated the CI
   comparison description and workflow comments. Also corrected the README
-  benchmark section, benchmark module rustdoc, `check_speedup` rustdoc and
-  the benchmark evidence test comment to distinguish the optional manual gate.
+  benchmark section, benchmark module rustdoc, `check_speedup` rustdoc and the
+  benchmark evidence test comment to distinguish the optional manual gate.
 
 ### Removed
 
@@ -260,20 +261,23 @@ reviewers were not shown this summary file.
 
 ## PR #112 second feedback validation
 
-- Targeted `cargo test --test build_cleanup_wiring --test corpus_runner --test benchmark_evidence`
-  passed. Existing assertions remain; the workflow pin now requires 25% tolerance
-  instead of 10%, while the negative validator still rejects 50% tolerance.
+- Targeted
+  `cargo test --test build_cleanup_wiring --test corpus_runner --test benchmark_evidence`
+  passed. Existing assertions remain; the workflow pin now requires 25%
+  tolerance instead of 10%, while the negative validator still rejects 50%
+  tolerance.
 - Branch outcomes: `refinery/tests/build_cleanup_wiring.rs` covers successful
   base/head wiring, absent and short base SHAs, and absent and multiple reports.
   No production branches were added.
-- `docs/benchmarks.md` records noise evidence and its provenance. The prior local
-  run was historical, and the additional CI pairs are review-reported because
-  fetching CI logs returned Forbidden.
+- `docs/benchmarks.md` records noise evidence and its provenance. The prior
+  local run was historical, and the additional CI pairs are review-reported
+  because fetching CI logs returned Forbidden.
 - Formatting, workspace Clippy, ShellCheck for `bench/run.sh`, actionlint and
-  `git diff --check` passed. Markdownlint failed on generated `.git/graft/`
-  and `.git/worktrees/.../graft/` files; no lint configuration was changed.
+  `git diff --check` passed. Markdownlint failed on generated `.git/graft/` and
+  `.git/worktrees/.../graft/` files; no lint configuration was changed.
 - The full quality gate exited 1: `scripts/test-sync-core-scripts.sh` could not
   fetch the canonical `scripts/cargo-build-cleanup.sh` from NEAT-AI-core's
   Develop branch. No repository workaround was added for that network failure.
-- Not checked: successful full quality gate, fresh same-code timing measurements,
-  macOS execution, and deterministic concurrent-growth index fixture.
+- Not checked: successful full quality gate, fresh same-code timing
+  measurements, macOS execution, and deterministic concurrent-growth index
+  fixture.
