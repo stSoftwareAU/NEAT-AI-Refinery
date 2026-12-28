@@ -9,8 +9,8 @@ now stored in `parity/golden/`, and the parity tests, the benchmark and the soak
 compare Refinery with them. `parity/grq_sampler.ts` is deleted.
 
 - **Stored results:** `parity/golden/reference.json` lists 14 results. Eleven
-  are stored whole. The three production-shape outputs (4.8 MB, 19.8 MB and
-  80.6 MB) are stored as size and SHA-256 only.
+  are stored whole. The three production-shape outputs (4.8 MB, 19.8 MB and 80.6
+  MB) are stored as size and SHA-256 only.
 - **Speed:** the last measured timings are stored and the old sampler is not
   timed again. `--min-speedup` is now a multiple of its stored records per
   second on the same OS and architecture.
@@ -24,8 +24,8 @@ Deno is still needed for the `evolveDir` check. Removing it is #110.
 
 ### Intent and Rationale
 
-- Refinery is judged against fixed bytes instead of a second program that has
-  to be kept running.
+- Refinery is judged against fixed bytes instead of a second program that has to
+  be kept running.
 - Intent revalidation: the worker's record read "unverified … reviewed
   Develop@08a6e8c0e757 — since 2026-12-27T02:34:59Z". I checked by hand and
   found no commit since 2026-12-20 to the files the issue names. Classification:
@@ -37,9 +37,9 @@ Deno is still needed for the `evolveDir` check. Removing it is #110.
   `refinery/src/soak/run.rs` and `refinery/src/bench/run.rs` all load it there,
   and it checks source digests, record counts, file names, sizes and SHA-256.
 - A stored timing comes from another moment on another runner, so the ratio
-  varies with runner speed. In the last 48 successful benchmark runs per OS,
-  a 0.75 floor would have failed 1 of 96. It catches a slowdown of roughly
-  2 to 3 times, not a small one.
+  varies with runner speed. In the last 48 successful benchmark runs per OS, a
+  0.75 floor would have failed 1 of 96. It catches a slowdown of roughly 2 to 3
+  times, not a small one.
 - The gate refuses a timing stored from another platform. Inputs with no stored
   result are an error unless `--no-reference` is given.
 - Reports already committed under `docs/evidence/` still load: the old shape is
@@ -69,15 +69,15 @@ flowchart LR
 `docs/parity-harness.md`, section "Where the stored results came from", records
 the commit, script checksum, Deno version, seed and command.
 
-| Check | Result |
-| --- | --- |
-| `./quality.sh` | exit 0, "All quality checks passed!" |
-| Parity tests with no `deno` on `PATH` | 8 ran and passed; 3 `evolveDir` tests printed SKIPPED |
-| `./parity/run.sh` | exit 0 |
-| `./soak/run.sh --shards 2 --records 5000 --rounds 3` | exit 0 |
-| `./soak/run.sh` with `--consumer --no-reference` | exit 0, `"consumed":true` |
-| `./bench/run.sh --repeats 3 --min-speedup 0.75` (8×20000) | exit 0, 251 ms, 2.29× the stored rate |
-| `./bench/run.sh` with the CI arguments, on linux/aarch64 | exit 1 as designed: that size has no linux/aarch64 timing |
+| Check                                                     | Result                                                    |
+| --------------------------------------------------------- | --------------------------------------------------------- |
+| `./quality.sh`                                            | exit 0, "All quality checks passed!"                      |
+| Parity tests with no `deno` on `PATH`                     | 8 ran and passed; 3 `evolveDir` tests printed SKIPPED     |
+| `./parity/run.sh`                                         | exit 0                                                    |
+| `./soak/run.sh --shards 2 --records 5000 --rounds 3`      | exit 0                                                    |
+| `./soak/run.sh` with `--consumer --no-reference`          | exit 0, `"consumed":true`                                 |
+| `./bench/run.sh --repeats 3 --min-speedup 0.75` (8×20000) | exit 0, 251 ms, 2.29× the stored rate                     |
+| `./bench/run.sh` with the CI arguments, on linux/aarch64  | exit 1 as designed: that size has no linux/aarch64 timing |
 
 The four `parity`, `soak` and `bench` script runs that exited 0 and the one
 refusal were made at `e88f1f4`; later commits change tests, docs and one help
@@ -88,25 +88,24 @@ line. Timings were taken on a shared, parallel host and are indicative only.
 <!-- vibe-spec-review inputs="diff+issue-body" -->
 
 - **met** — The parity tests run without Deno and refuse a one-record change,
-  shown by a test. Evidence: `a_one_record_change_to_a_refinery_sample_is_refused`
-  and `a_one_record_change_to_a_stored_result_is_refused` in
-  `refinery/tests/parity_harness.rs`, passing with no `deno` on `PATH`.
-  The `evolveDir` tests in that file still need Deno (#110).
-  reviewer: met
+  shown by a test. Evidence:
+  `a_one_record_change_to_a_refinery_sample_is_refused` and
+  `a_one_record_change_to_a_stored_result_is_refused` in
+  `refinery/tests/parity_harness.rs`, passing with no `deno` on `PATH`. The
+  `evolveDir` tests in that file still need Deno (#110). reviewer: met
 - **met** — The document that describes the method says where the stored results
   came from. Evidence: `docs/parity-harness.md`, "Where the stored results came
   from". reviewer: met
 - **unrequested** — The CI speed gate changes from 1.25× over 2 repeats to 0.75×
-  over 5. reviewer: unrequested
-  reason: the old ratio compared two timings from one runner; a stored timing
-  needs a floor that allows for runner speed.
+  over 5. reviewer: unrequested reason: the old ratio compared two timings from
+  one runner; a stored timing needs a floor that allows for runner speed.
 - **unrequested** — The soak's `--consumer` check no longer depends on having a
-  reference. reviewer: unrequested
-  reason: it used to be reached through the Deno reference, which is gone.
+  reference. reviewer: unrequested reason: it used to be reached through the
+  Deno reference, which is gone.
 - **unrequested** — The benchmark and soak fail for inputs with no stored result
-  unless `--no-reference` is given. reviewer: unrequested
-  reason: the old sampler could run on any inputs; without it, passing silently
-  would hide that nothing was compared.
+  unless `--no-reference` is given. reviewer: unrequested reason: the old
+  sampler could run on any inputs; without it, passing silently would hide that
+  nothing was compared.
 
 ## Standards Review
 
