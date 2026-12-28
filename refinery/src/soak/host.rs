@@ -33,6 +33,13 @@ impl HostFacts {
                 .map(std::num::NonZeroUsize::get),
         }
     }
+
+    /// Whether a timing taken on `other` is comparable with one taken here:
+    /// the operating system and architecture are the same.
+    #[must_use]
+    pub(crate) fn same_platform(&self, other: &Self) -> bool {
+        self.os == other.os && self.arch == other.arch
+    }
 }
 
 #[cfg(test)]
@@ -46,5 +53,20 @@ mod tests {
         assert!(!host.os.is_empty());
         assert!(!host.arch.is_empty());
         assert_eq!(host.family, std::env::consts::FAMILY);
+    }
+
+    #[test]
+    fn a_platform_is_the_operating_system_and_the_architecture() {
+        let host = |os: &str, arch: &str, cpu_count| HostFacts {
+            os: os.to_string(),
+            arch: arch.to_string(),
+            family: "unix".to_string(),
+            cpu_count,
+        };
+        let here = host("linux", "aarch64", Some(4));
+
+        assert!(here.same_platform(&host("linux", "aarch64", None)));
+        assert!(!here.same_platform(&host("macos", "aarch64", Some(4))));
+        assert!(!here.same_platform(&host("linux", "x86_64", Some(4))));
     }
 }

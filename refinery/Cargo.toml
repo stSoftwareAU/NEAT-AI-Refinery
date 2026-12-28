@@ -1,6 +1,6 @@
 [package]
 name = "neat-ai-refinery"
-version = "0.1.16"
+version = "0.1.17"
 edition = "2021"
 # NEAT-AI family Rust floor (NEAT-AI-core#747); keep equal to rust-toolchain.toml.
 rust-version = "1.99"
@@ -14,6 +14,11 @@ path = "src/lib.rs"
 [[bin]]
 name = "neat_ai_refinery"
 path = "src/main.rs"
+
+# Run this example's own tests under `cargo test`, which only builds it otherwise.
+[[example]]
+name = "production_soak"
+test = true
 
 [lints]
 workspace = true

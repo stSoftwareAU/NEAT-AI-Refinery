@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{HostFacts, PublishedCorpus, RunMeasurement, SoakError};
+use super::{HostFacts, PublishedCorpus, RunMeasurement, SoakError, StoredOrigin};
 use crate::manifest::{RecordGeometry, ToolIdentity};
 
 /// The synthetic corpus a soak was run over.
@@ -67,10 +67,13 @@ pub struct SoakReport {
     pub corpus: CorpusFacts,
     /// Each measured round.
     pub rounds: Vec<SoakRound>,
-    /// The Deno sampler over the same corpus, when it was measured.
+    /// What the Deno sampler cost over the same corpus, when compared.
     pub reference: Option<RunMeasurement>,
-    /// What the Deno sampler published, when it was measured.
+    /// What the Deno sampler published, when compared.
     pub reference_records_written: Option<u64>,
+    /// Where those figures were stored from. Absent when there is no
+    /// comparison, and in older evidence that measured them in its own run.
+    pub reference_origin: Option<StoredOrigin>,
     /// The `evolveDir` consumer check, when it was run.
     pub consumer: Option<ConsumerCheck>,
     /// Whether the source corpus was byte-identical after every run.
@@ -143,8 +146,12 @@ impl SoakReport {
                     .map_or_else(|| "—".to_string(), |kept| kept.to_string()),
             ));
         }
+        if let (Some(reference), Some(origin)) = (&self.reference, &self.reference_origin) {
+            let sentence = origin.sentence(&reference.peak_rss_method);
+            out.push_str(&format!("\n{sentence}\n"));
+        }
         out.push_str(&format!(
-            "\nPeak RSS is sampled — method `{}`.\n\n",
+            "\nThis run's peak RSS is sampled — method `{}`.\n\n",
             self.rounds
                 .first()
                 .map_or("none", |round| round.measurement.peak_rss_method.as_str()),

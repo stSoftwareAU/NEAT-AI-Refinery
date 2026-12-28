@@ -22,6 +22,8 @@ use neat_ai_refinery::manifest::CallerMetadata;
 use neat_ai_refinery::pipeline::{PipelineError, StageError};
 use neat_ai_refinery::sample::{whole_pass_bytes, SampleError, SampleRate, SampleRequest};
 
+// The shared helpers serve several test binaries; not every one uses all of them.
+#[allow(dead_code)]
 mod common;
 
 use common::{encode, TempDir};

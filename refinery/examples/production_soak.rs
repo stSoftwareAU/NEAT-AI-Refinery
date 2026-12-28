@@ -1,7 +1,7 @@
 //! Captures the production-soak evidence the GRQ cut-over is gated on.
 //!
 //! ```bash
-//! ./soak/run.sh                       # the whole gate, including the Deno comparison
+//! ./soak/run.sh                       # the whole gate, including the comparison with the retired Deno sampler
 //! cargo run --release --example production_soak -- --help
 //! ```
 //!
@@ -18,7 +18,7 @@ use std::process::ExitCode;
 
 use neat_ai_refinery::corpus::RecordShape;
 use neat_ai_refinery::sample::SampleRate;
-use neat_ai_refinery::soak::{soak, DenoReference, SoakConfig};
+use neat_ai_refinery::soak::{soak, SoakConfig};
 
 /// The environment variable GRQ resolves the binary with, reused here so a
 /// soak measures the same build the fleet would run.
@@ -44,16 +44,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let workspace = env::temp_dir().join(format!("refinery-soak-{}", std::process::id()));
     fs::create_dir_all(&workspace)?;
 
-    let config = SoakConfig {
-        workspace: workspace.clone(),
-        binary: options.binary.clone(),
-        shape: RecordShape::new(options.inputs, options.outputs)?,
-        shards: options.shards,
-        records_per_shard: options.records,
-        rate: SampleRate::new(options.rate)?,
-        rounds: options.rounds,
-        reference: options.reference(),
-    };
+    let config = options.config(&workspace)?;
 
     println!(
         "Soaking {} — {} shards × {} records at rate {}, {} round(s)",
@@ -102,11 +93,12 @@ production_soak — capture Refinery soak evidence for the GRQ cut-over
   --outputs N      output values per record (default 1)
   --binary PATH    the neat_ai_refinery binary to soak
                    (default $NEAT_AI_REFINERY_BINARY_PATH, else target/release/neat_ai_refinery)
-  --parity DIR     the parity/ directory holding the Deno reference sampler
+  --parity DIR     the parity/ directory: golden/ holds the stored results of the
+                   retired Deno sampler, beside evolve_dir.ts
   --evidence DIR   where the report is written (default docs/evidence)
   --name STEM      file stem for the report (default soak-<os>-<arch>)
-  --no-reference   skip the Deno comparison
-  --consumer       also run evolve_dir.ts over the published corpus (needs jsr.io)
+  --no-reference   skip the comparison with the stored results
+  --consumer       also run evolve_dir.ts over the published corpus (needs Deno and jsr.io)
   --help";
 
 /// The parsed options.
@@ -174,15 +166,29 @@ impl Options {
         Ok(())
     }
 
-    /// The Deno half of the soak, unless it was switched off.
-    fn reference(&self) -> Option<DenoReference> {
-        if self.no_reference {
-            return None;
-        }
-        Some(DenoReference {
-            parity_dir: self.parity.clone(),
-            check_consumer: self.consumer,
+    /// The soak these options ask for, building its corpus in `workspace`.
+    fn config(&self, workspace: &Path) -> Result<SoakConfig, Box<dyn std::error::Error>> {
+        Ok(SoakConfig {
+            workspace: workspace.to_path_buf(),
+            binary: self.binary.clone(),
+            shape: RecordShape::new(self.inputs, self.outputs)?,
+            shards: self.shards,
+            records_per_shard: self.records,
+            rate: SampleRate::new(self.rate)?,
+            rounds: self.rounds,
+            reference: self.reference(),
+            consumer: self.consumer(),
         })
+    }
+
+    /// The stored results to compare with, unless switched off.
+    fn reference(&self) -> Option<PathBuf> {
+        (!self.no_reference).then(|| self.parity.join("golden"))
+    }
+
+    /// Where `evolve_dir.ts` lives, when the consumer check was asked for.
+    fn consumer(&self) -> Option<PathBuf> {
+        self.consumer.then(|| self.parity.clone())
     }
 }
 
@@ -216,4 +222,33 @@ fn repository_root() -> PathBuf {
         .parent()
         .unwrap_or(Path::new("."))
         .to_path_buf()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The reference and consumer directories a command line soaks with.
+    fn directories(flags: &[&str]) -> (Option<PathBuf>, Option<PathBuf>) {
+        let argv = ["--parity", "/parity"].iter().chain(flags);
+        let config = Options::parse(argv.map(ToString::to_string))
+            .expect("known options")
+            .config(Path::new("/workspace"))
+            .expect("a valid soak");
+        (config.reference, config.consumer)
+    }
+
+    #[test]
+    fn the_stored_reference_and_the_consumer_check_are_chosen_separately() {
+        let golden = Some(PathBuf::from("/parity/golden"));
+        let parity = Some(PathBuf::from("/parity"));
+
+        assert_eq!(directories(&[]), (golden.clone(), None));
+        assert_eq!(directories(&["--consumer"]), (golden, parity.clone()));
+        assert_eq!(directories(&["--no-reference"]), (None, None));
+        assert_eq!(
+            directories(&["--consumer", "--no-reference"]),
+            (None, parity)
+        );
+    }
 }

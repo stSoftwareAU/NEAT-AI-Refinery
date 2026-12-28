@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Golden parity harness — Refinery's sampler against GRQ's `Sampler.ts`,
-# plus the NEAT-AI `evolveDir` consumer check (issue #5).
+# Golden parity harness — Refinery's sampler against the stored results of the
+# retired port of GRQ's `Sampler.ts` (parity/golden/), plus the NEAT-AI
+# `evolveDir` consumer check (issue #5).
 #
-# Everything the harness needs is checked first and the run fails loud when a
-# tool is missing: a skipped parity gate that reports success would be worse
-# than no gate at all.
+# Only the consumer check needs Deno. This script requires it all the same and
+# fails loud when it is missing: a skipped gate that reports success would be
+# worse than no gate at all.
 #
 # The build output is reclaimed by scripts/cargo-build-cleanup.sh when the run
 # ends (Issue #92); an explicit CARGO_TARGET_DIR is kept.
@@ -23,7 +24,7 @@ echo "Golden parity harness (NEAT-AI-Refinery)"
 echo "========================================"
 
 if ! command -v deno &>/dev/null; then
-  echo "deno is required — install: https://docs.deno.com/runtime/getting_started/installation/" >&2
+  echo "deno is required for the evolveDir consumer check — install: https://docs.deno.com/runtime/getting_started/installation/" >&2
   exit 1
 fi
 deno --version | head -1
@@ -33,7 +34,7 @@ echo "Checking the harness scripts..."
   cd "$parity_dir"
   deno fmt --check
   deno lint
-  deno check grq_sampler.ts evolve_dir.ts
+  deno check evolve_dir.ts
 )
 
 echo "Running the parity harness..."

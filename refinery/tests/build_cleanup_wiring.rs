@@ -17,6 +17,10 @@
 //! Each case copies the real scripts into a fixture repository under a temp
 //! directory and runs them with `cargo` and `deno` shims first on `PATH`, so
 //! the test never touches the real checkout's build output or a real toolchain.
+//!
+//! The same fixture holds the entry points to their Deno requirement: the bench
+//! and a soak without `--consumer` never run `deno`, and a `--consumer` soak
+//! refuses to start without it.
 
 // The shared helpers serve several test binaries; not every one uses all of them.
 #[allow(dead_code)]
@@ -24,7 +28,8 @@ mod common;
 
 use common::TempDir;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::io::ErrorKind;
+use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -36,19 +41,23 @@ const SCRATCH_DIR: &str = ".rust-build-targets";
 const NO_REFERENCE: [&str; 1] = ["--no-reference"];
 
 /// Variables a fixture run must not inherit from the caller's build setup.
-const CLEARED_ENV: [&str; 6] = [
+const CLEARED_ENV: [&str; 8] = [
     "CARGO_TARGET_DIR",
     "CARGO_BUILD_TARGET_DIR",
     "NEAT_CARGO_CLEANUP_ROOT",
     "NEAT_AI_REFINERY_BINARY_PATH",
     "RUSTUP_TOOLCHAIN",
     "SHIM_CARGO_EXIT",
+    "BENCH_BASE_SHA",
+    "SHIM_REPORT_COUNT",
 ];
 
 /// Logs every invocation as one line: the arguments, then the two variables
 /// the scripts set, `unset` when absent. `metadata` reports the fixture's
 /// `target/`, `build` writes a release binary into `CARGO_TARGET_DIR`, and
-/// `run`/`test` exit with `SHIM_CARGO_EXIT`.
+/// `run`/`test` write the requested evidence report(s) and exit with
+/// `SHIM_CARGO_EXIT`. Reports only exercise script discovery and forwarding;
+/// the real benchmark JSON format is covered by benchmark_evidence.rs.
 const CARGO_SHIM: &str = r#"#!/usr/bin/env bash
 set -euo pipefail
 printf '%s\tCARGO_TARGET_DIR=%s\tNEAT_AI_REFINERY_BINARY_PATH=%s\n' \
@@ -62,12 +71,23 @@ case "${1-}" in
     dd if=/dev/zero of="$CARGO_TARGET_DIR/release/neat_ai_refinery" bs=1024 count=128 2>/dev/null
     ;;
   run|test)
+    previous=""
+    for arg in "$@"; do
+      if [[ "$previous" == "--evidence" ]]; then
+        mkdir -p "$arg"
+        for ((i=0; i<${SHIM_REPORT_COUNT:-1}; i++)); do
+          printf '{}\n' > "$arg/report-$i.json"
+        done
+      fi
+      previous="$arg"
+    done
     exit "${SHIM_CARGO_EXIT:-0}"
     ;;
 esac
 "#;
 
-/// Answers the three `deno` calls the parity harness makes and nothing else.
+/// Answers the `--version` call and the `fmt`, `lint` and `check` calls of the
+/// parity harness, and nothing else.
 const DENO_SHIM: &str = r#"#!/usr/bin/env bash
 set -euo pipefail
 case "${1-}" in
@@ -206,6 +226,36 @@ impl Fixture {
         text.lines().map(Invocation::parse).collect()
     }
 
+    /// Replaces the caller's `PATH` with the shims and a mirror of every tool
+    /// on it except `deno`, so a host with Deno installed anywhere still runs
+    /// the script without one.
+    fn path_without_deno(&self) -> String {
+        fs::remove_file(self.shim.join("deno")).expect("remove the deno shim");
+        let tools = self.base.join("tools");
+        fs::create_dir_all(&tools).expect("create the tool mirror");
+        for dir in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()) {
+            let entries = match fs::read_dir(&dir) {
+                Ok(entries) => entries,
+                // A `PATH` may name directories this host does not have.
+                Err(error) if error.kind() == ErrorKind::NotFound => continue,
+                Err(error) => panic!("read {} on PATH: {error}", dir.display()),
+            };
+            for entry in entries {
+                let entry = entry.expect("read an entry on PATH");
+                if entry.file_name() == "deno" {
+                    continue;
+                }
+                match symlink(entry.path(), tools.join(entry.file_name())) {
+                    Ok(()) => {}
+                    // The first directory on `PATH` wins, so a clash is skipped.
+                    Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+                    Err(error) => panic!("mirror {}: {error}", entry.path().display()),
+                }
+            }
+        }
+        format!("{}:{}", self.shim.display(), tools.display())
+    }
+
     /// The first logged `cargo <subcommand>` invocation.
     fn invocation(&self, subcommand: &str) -> Invocation {
         self.invocations()
@@ -309,6 +359,62 @@ fn bench_builds_and_runs_in_a_scratch_target_that_is_reclaimed() {
     assert_eq!(
         banners, 1,
         "the banner must print once, not once before and once after the re-exec; stdout was:\n{stdout}"
+    );
+}
+
+#[test]
+fn bench_and_soak_run_without_deno_installed() {
+    for (label, script) in [("bench-no-deno", BENCH), ("soak-no-deno", SOAK)] {
+        let fixture = Fixture::new(label, &[script]);
+        let path = fixture.path_without_deno();
+        let output = fixture.run(script, &[], &[("PATH", path.as_str())]);
+        assert!(
+            output.status.success(),
+            "{script} must succeed on a host without deno; {}",
+            describe(&output)
+        );
+        fixture.invocation("run");
+    }
+}
+
+#[test]
+fn soak_consumer_preflight_reports_the_deno_it_found() {
+    let fixture = Fixture::new("soak-consumer", &[SOAK]);
+    let output = fixture.run(SOAK, &["--consumer"], &[]);
+    assert!(
+        output.status.success(),
+        "soak/run.sh --consumer must succeed when deno is present; {}",
+        describe(&output)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("deno 0.0.0 (shim)"),
+        "the preflight must print the version it found; stdout was:\n{stdout}"
+    );
+}
+
+#[test]
+fn soak_consumer_check_without_deno_fails_before_building() {
+    let fixture = Fixture::new("soak-consumer-no-deno", &[SOAK]);
+    let path = fixture.path_without_deno();
+    let output = fixture.run(SOAK, &["--consumer"], &[("PATH", path.as_str())]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "soak/run.sh --consumer without deno must fail; {}",
+        describe(&output)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("deno is required"),
+        "the failure must name deno; stderr was:\n{stderr}"
+    );
+    assert!(
+        !fixture
+            .invocations()
+            .iter()
+            .any(|call| matches!(call.subcommand(), "build" | "run")),
+        "the soak must stop before cargo builds or runs anything"
     );
 }
 
@@ -465,5 +571,114 @@ fn corpus_ci_uses_and_preserves_the_restored_workspace_target() {
         .filter(|call| matches!(call.subcommand(), "build" | "run"))
     {
         assert_eq!(call.target_dir.as_deref(), cached.to_str());
+    }
+}
+
+#[test]
+fn ci_baseline_passes_the_base_report_to_the_head_in_separate_targets() {
+    let fixture = Fixture::new("ci-baseline", &[BENCH]);
+    let sha = commit_fixture(&fixture);
+    let output = fixture.run(BENCH, &["--ci-baseline"], &[("BENCH_BASE_SHA", &sha)]);
+    assert!(output.status.success(), "{}", describe(&output));
+    let runs: Vec<_> = fixture
+        .invocations()
+        .into_iter()
+        .filter(|i| i.subcommand() == "run")
+        .collect();
+    assert_eq!(runs.len(), 2);
+    assert!(
+        runs[0].args.contains(" --no-reference --evidence "),
+        "{runs:?}"
+    );
+    let evidence = runs[0].args.split(" --evidence ").nth(1).unwrap();
+    assert!(
+        runs[1]
+            .args
+            .ends_with(&format!(" --baseline {evidence}/report-0.json")),
+        "{runs:?}"
+    );
+    assert_ne!(runs[0].target_dir, runs[1].target_dir);
+    assert!(runs.iter().all(|run| run.target_dir.is_some()));
+}
+
+fn commit_fixture(fixture: &Fixture) -> String {
+    for args in [
+        vec!["init", "--quiet"],
+        vec!["add", "Cargo.toml", BENCH, HELPER],
+        vec![
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "--quiet",
+            "-m",
+            "Fixture",
+        ],
+        vec!["remote", "add", "origin", fixture.root.to_str().unwrap()],
+    ] {
+        let output = Command::new("git")
+            .args(args)
+            .current_dir(&fixture.root)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{}", describe(&output));
+    }
+    let output = Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(&fixture.root)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", describe(&output));
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+#[test]
+fn ci_baseline_refuses_missing_or_short_base_before_measurement() {
+    for (sha, message) in [
+        (None, "benchmark base commit is required"),
+        (Some("abcd"), "benchmark base must be a full commit SHA"),
+    ] {
+        let fixture = Fixture::new("ci-base-invalid", &[BENCH]);
+        let env: Vec<_> = sha.map(|s| ("BENCH_BASE_SHA", s)).into_iter().collect();
+        let output = fixture.run(BENCH, &["--ci-baseline"], &env);
+        assert!(!output.status.success());
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(message),
+            "{}",
+            describe(&output)
+        );
+        assert!(!fixture
+            .invocations()
+            .iter()
+            .any(|i| i.subcommand() == "run"));
+    }
+}
+
+#[test]
+fn ci_baseline_refuses_missing_or_multiple_reports_before_measuring_head() {
+    for count in ["0", "2"] {
+        let fixture = Fixture::new("ci-base-report", &[BENCH]);
+        let sha = commit_fixture(&fixture);
+        let output = fixture.run(
+            BENCH,
+            &["--ci-baseline"],
+            &[("BENCH_BASE_SHA", &sha), ("SHIM_REPORT_COUNT", count)],
+        );
+        assert!(!output.status.success());
+        assert!(
+            String::from_utf8_lossy(&output.stderr)
+                .contains("benchmark base must produce exactly one JSON report"),
+            "{}",
+            describe(&output)
+        );
+        assert_eq!(
+            fixture
+                .invocations()
+                .iter()
+                .filter(|i| i.subcommand() == "run")
+                .count(),
+            1
+        );
     }
 }

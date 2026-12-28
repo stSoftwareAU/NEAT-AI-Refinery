@@ -2,15 +2,16 @@
 //!
 //! Cutting GRQ over to Refinery is gated on evidence, not on confidence, so
 //! the evidence is produced by code that is itself tested: a soak run measures
-//! both samplers the same way, re-verifies the published corpus geometry,
+//! each run, sets the retired Deno sampler's stored result beside them,
+//! re-verifies the published corpus geometry,
 //! proves the source corpus was not touched, and proves a failed run leaves
 //! the previously published corpus exactly as it was.
 //!
 //! Every invariant below is asserted by calling the real API — nothing here
 //! inspects source text.
 //!
-//! The Deno comparison needs `deno` on `PATH`. Without it the one test that
-//! uses it prints a skip notice and passes, matching `parity_harness.rs`.
+//! The comparison is with the stored results in `parity/golden`, so nothing
+//! here needs Deno.
 
 // The shared helpers serve several test binaries; not every one uses all of them.
 #[allow(dead_code)]
@@ -18,14 +19,13 @@ mod common;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
-use common::{encode, TempDir};
+use common::{edited_reference, encode, repository, TempDir, SYNTHETIC_STORED_AS};
 use neat_ai_refinery::corpus::RecordShape;
 use neat_ai_refinery::manifest::{CallerMetadata, Manifest};
 use neat_ai_refinery::sample::{sample, SampleRate, SampleRequest};
 use neat_ai_refinery::soak::{
-    soak, CorpusDigest, DenoReference, MeasuredCommand, PublishedCorpus, SoakConfig, SoakError,
+    soak, CorpusDigest, MeasuredCommand, PublishedCorpus, SoakConfig, SoakError, SoakReport,
 };
 
 /// The sampler binary under test, built by `cargo test`.
@@ -37,26 +37,6 @@ const OUTPUTS: usize = 1;
 
 fn shape() -> RecordShape {
     RecordShape::new(INPUTS, OUTPUTS).expect("valid shape")
-}
-
-/// The `parity/` directory holding the Deno reference sampler.
-fn parity_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("the crate sits inside the workspace")
-        .join("parity")
-}
-
-/// Is `deno` runnable? A missing `deno` skips, exactly as the parity harness.
-fn deno_available(test: &str) -> bool {
-    let found = Command::new("deno")
-        .arg("--version")
-        .output()
-        .is_ok_and(|output| output.status.success());
-    if !found {
-        eprintln!("SKIPPED {test}: `deno` is not on PATH — install Deno to compare the samplers");
-    }
-    found
 }
 
 /// Writes a small source corpus of `records` whole records into `directory`.
@@ -243,7 +223,7 @@ fn rejects_a_published_corpus_of_another_record_shape() {
 }
 
 /// The soak configuration the tests use — small enough to run in seconds.
-fn config(workspace: &Path, reference: Option<DenoReference>) -> SoakConfig {
+fn config(workspace: &Path, reference: Option<PathBuf>) -> SoakConfig {
     SoakConfig {
         workspace: workspace.to_path_buf(),
         binary: PathBuf::from(BINARY),
@@ -253,6 +233,7 @@ fn config(workspace: &Path, reference: Option<DenoReference>) -> SoakConfig {
         rate: SampleRate::new(0.5).expect("a valid rate"),
         rounds: 2,
         reference,
+        consumer: None,
     }
 }
 
@@ -314,27 +295,142 @@ fn a_soak_report_renders_as_committable_evidence() {
 }
 
 #[test]
-fn a_soak_run_compares_refinery_against_the_deno_sampler() {
-    if !deno_available("a_soak_run_compares_refinery_against_the_deno_sampler") {
-        return;
-    }
+fn a_soak_run_compares_refinery_with_the_stored_reference() {
     let temp = TempDir::new("soak-reference");
-    let reference = DenoReference {
-        parity_dir: parity_dir(),
-        check_consumer: false,
-    };
+    let golden = repository("parity/golden");
 
-    let report = soak(&config(temp.path(), Some(reference))).expect("run the soak");
+    let report = soak(&config(temp.path(), Some(golden))).expect("run the soak");
 
-    let deno = report
+    let reference = report
         .reference
         .as_ref()
-        .expect("the Deno sampler was measured");
-    assert!(deno.elapsed_ms > 0, "the Deno run was not timed");
-    assert_eq!(deno.label, "typescript");
+        .expect("the stored sampler was reported");
+    assert_eq!(reference.label, "typescript");
+    assert_eq!(reference.elapsed_ms, 17);
+    assert_eq!(report.reference_records_written, Some(392));
+    assert_eq!(report.rounds[0].published.records_read, 800);
+    let markdown = report.to_markdown();
+    assert!(markdown.contains("| typescript |"), "{markdown}");
+    for named in [
+        "`parity/grq_sampler.ts` at commit `08a6e8c0e757635a3175450155844617699c40c0`",
+        "`linux`/`aarch64` (6 cpus, peak RSS method `proc-vmhwm`)",
+        "docs/evidence/soak-linux-aarch64-consumer.json",
+    ] {
+        assert!(markdown.contains(named), "{named} is missing: {markdown}");
+    }
     assert!(
-        report.reference_records_written.is_some(),
-        "the Deno run must report what it published so the counts can be compared"
+        markdown.contains("This run's peak RSS is sampled"),
+        "{markdown}"
     );
     assert!(report.consumer.is_none(), "no consumer check was asked for");
+}
+
+#[test]
+fn a_soak_that_cannot_run_its_consumer_check_fails() {
+    let temp = TempDir::new("soak-consumer-missing");
+    let mut unrunnable = config(temp.path(), None);
+    unrunnable.consumer = Some(temp.path().join("missing-parity"));
+
+    // Without Deno, or with no directory to start it in, the spawn fails.
+    match soak(&unrunnable).expect_err("an unrun consumer check is not evidence") {
+        SoakError::Spawn { program, .. } => assert_eq!(program, "deno"),
+        other => panic!("expected a spawn failure, got {other:?}"),
+    }
+}
+
+/// The detail of the stored-reference invariant a soak over `golden` breaks.
+fn refusal(mut config: SoakConfig, golden: PathBuf) -> String {
+    config.reference = Some(golden);
+    match soak(&config).expect_err("the stored reference must be refused") {
+        SoakError::Invariant { check, detail } => {
+            assert_eq!(check, "stored reference");
+            detail
+        }
+        other => panic!("expected an invariant, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_soak_refuses_a_stored_reference_read_from_another_corpus() {
+    let temp = TempDir::new("soak-reference-source");
+    let golden = edited_reference(
+        &temp.path().join("golden"),
+        Some(SYNTHETIC_STORED_AS),
+        |record| {
+            record["source"]["files"][0]["sha256"] = serde_json::json!("0".repeat(64));
+        },
+    );
+
+    let detail = refusal(config(temp.path(), None), golden);
+
+    assert!(
+        detail.contains("source corpus") && detail.contains("shard-000.bin"),
+        "{detail}"
+    );
+}
+
+#[test]
+fn a_soak_refuses_a_stored_reference_that_read_another_record_count() {
+    let temp = TempDir::new("soak-reference-count");
+    let golden = edited_reference(
+        &temp.path().join("golden"),
+        Some(SYNTHETIC_STORED_AS),
+        |record| {
+            record["records_read"] = serde_json::json!(799);
+        },
+    );
+
+    let detail = refusal(config(temp.path(), None), golden);
+
+    assert!(
+        detail.contains("read 800 records") && detail.contains("read 799"),
+        "{detail}"
+    );
+}
+
+#[test]
+fn a_soak_refuses_a_stored_reference_that_published_another_file_name() {
+    let temp = TempDir::new("soak-reference-name");
+    let golden = edited_reference(
+        &temp.path().join("golden"),
+        Some(SYNTHETIC_STORED_AS),
+        |record| {
+            record["output"]["name"] = serde_json::json!("sample-51.bin");
+        },
+    );
+
+    let detail = refusal(config(temp.path(), None), golden);
+
+    assert!(
+        detail.contains("published sample-50.bin") && detail.contains("sample-51.bin"),
+        "{detail}"
+    );
+}
+
+#[test]
+fn a_soak_refuses_inputs_with_no_stored_result() {
+    let temp = TempDir::new("soak-reference-unstored");
+    let mut unstored = config(temp.path(), None);
+    unstored.records_per_shard = 401;
+
+    let detail = refusal(unstored, repository("parity/golden"));
+
+    assert!(
+        detail.contains("no result is stored for 2 inputs + 1 outputs, 2 shards × 401 records"),
+        "{detail}"
+    );
+    assert!(!temp.path().join("logs").exists(), "no work was started");
+    assert!(!temp.path().join("trainData-binary").exists());
+}
+
+#[test]
+fn committed_evidence_that_measured_its_reference_still_loads() {
+    let path = repository("docs/evidence/soak-linux-aarch64.json");
+    let committed: SoakReport =
+        serde_json::from_slice(&fs::read(path).expect("read the committed report"))
+            .expect("the committed report still loads");
+
+    assert!(committed.reference.is_some());
+    assert!(committed.reference_origin.is_none());
+    assert!(!committed.to_markdown().contains("stored result"));
 }

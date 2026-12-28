@@ -44,7 +44,7 @@ const CALLERS: [Caller; 3] = [
         file: "benchmark.yml",
         cache_key_suffix: "bench",
         script: "./bench/run.sh",
-        args: "--shards 4 --records 10000 --repeats 2 --min-speedup 1.25",
+        args: "--shards 4 --records 10000 --repeats 5 --ci-baseline --tolerance 0.25",
         evidence_name: "bench",
         job_summary: "true",
     },
@@ -100,32 +100,67 @@ fn triggers(yaml: &str) -> Vec<String> {
     found
 }
 
+/// Where `yaml` differs from what `caller` must pass to the runner.
+fn input_mismatches(yaml: &str, caller: &Caller) -> Vec<String> {
+    let invocations = invocation_inputs(yaml, RUNNER_USES);
+    if invocations.len() != 1 {
+        return vec![format!(
+            "{} should call `{RUNNER_USES}` exactly once, not {} times",
+            caller.file,
+            invocations.len()
+        )];
+    }
+    let inputs = &invocations[0];
+    [
+        ("cache-key-suffix", caller.cache_key_suffix),
+        ("script", caller.script),
+        ("args", caller.args),
+        ("evidence-name", caller.evidence_name),
+        ("job-summary", caller.job_summary),
+    ]
+    .into_iter()
+    .filter(|(key, expected)| input(inputs, key) != *expected)
+    .map(|(key, expected)| {
+        format!(
+            "{} passes the wrong `{key}` to the corpus runner: {:?}, not {expected:?}",
+            caller.file,
+            input(inputs, key)
+        )
+    })
+    .collect()
+}
+
 #[test]
 fn each_caller_invokes_the_runner_once_with_its_own_inputs() {
     for caller in CALLERS {
-        let yaml = workflow(caller.file);
-        let invocations = invocation_inputs(&yaml, RUNNER_USES);
-        assert_eq!(
-            invocations.len(),
-            1,
-            "{} should call `{RUNNER_USES}` exactly once",
-            caller.file
+        let mismatches = input_mismatches(&workflow(caller.file), &caller);
+        assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+    }
+}
+
+#[test]
+fn a_benchmark_gate_that_lost_its_floor_is_refused() {
+    let caller = CALLERS
+        .iter()
+        .find(|caller| caller.file == "benchmark.yml")
+        .expect("benchmark.yml calls the runner");
+    let yaml = workflow(caller.file);
+
+    for (from, to) in [
+        (" --ci-baseline", ""),
+        ("--tolerance 0.25", "--tolerance 0.50"),
+        ("--repeats 5", "--repeats 1"),
+    ] {
+        let weakened = yaml.replace(from, to);
+        assert_ne!(weakened, yaml, "`{from}` is not in {}", caller.file);
+
+        let mismatches = input_mismatches(&weakened, caller);
+
+        assert_eq!(mismatches.len(), 1, "{mismatches:?}");
+        assert!(
+            mismatches[0].contains("`args`") && mismatches[0].contains("benchmark.yml"),
+            "{mismatches:?}"
         );
-        let inputs = &invocations[0];
-        for (key, expected) in [
-            ("cache-key-suffix", caller.cache_key_suffix),
-            ("script", caller.script),
-            ("args", caller.args),
-            ("evidence-name", caller.evidence_name),
-            ("job-summary", caller.job_summary),
-        ] {
-            assert_eq!(
-                input(inputs, key),
-                expected,
-                "{} passes the wrong `{key}` to the corpus runner",
-                caller.file
-            );
-        }
     }
 }
 
@@ -324,4 +359,24 @@ fn triggers_reads_only_the_on_block() {
     );
     assert_eq!(triggers(yaml), vec!["pull_request", "workflow_dispatch"]);
     assert_eq!(triggers(""), Vec::<String>::new());
+}
+
+// The base must be the PR target tip, with the selected tip for manual runs.
+fn baseline_ref(yaml: &str) -> Option<&str> {
+    yaml.lines()
+        .find_map(|line| line.trim().strip_prefix("BENCH_BASE_SHA:").map(str::trim))
+}
+
+#[test]
+fn the_runner_passes_the_base_tip_to_the_benchmark() {
+    let yaml = workflow(RUNNER);
+    let expected = Some("${{ github.event.pull_request.base.sha || github.sha }}");
+    assert_eq!(baseline_ref(&yaml), expected);
+    for replacement in ["", "BENCH_BASE_SHA: ${{ github.sha }}"] {
+        let changed = yaml.replace(
+            "BENCH_BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}",
+            replacement,
+        );
+        assert_ne!(baseline_ref(&changed), expected);
+    }
 }

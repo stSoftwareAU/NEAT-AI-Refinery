@@ -2,7 +2,7 @@
 //! output size, measured rather than claimed.
 //!
 //! ```bash
-//! ./bench/run.sh                        # the whole benchmark, including the Deno comparison
+//! ./bench/run.sh                        # the whole benchmark, including the comparison with the retired Deno sampler
 //! cargo run --release --example benchmark -- --help
 //! ```
 //!
@@ -17,8 +17,8 @@
 //! ```bash
 //! # against a committed report from the same corpus on this host
 //! cargo run --release --example benchmark -- --baseline docs/evidence/bench-linux-aarch64.json
-//! # against the Deno sampler measured beside it in this very run
-//! cargo run --release --example benchmark -- --min-speedup 1.5
+//! # against the stored timing of the retired Deno sampler on this platform
+//! cargo run --release --example benchmark -- --shards 4 --records 10000 --min-speedup 0.75
 //! ```
 
 use std::env;
@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use neat_ai_refinery::bench::{
-    bench, BenchCase, BenchConfig, BenchReport, Comparison, DenoReference,
+    bench, BenchCase, BenchConfig, BenchReference, BenchReport, Comparison,
 };
 use neat_ai_refinery::corpus::RecordShape;
 
@@ -130,13 +130,15 @@ benchmark — capture Refinery throughput, peak RSS and output-size evidence
   --outputs N       output values per record (default 1)
   --binary PATH     the neat_ai_refinery binary to measure
                     (default $NEAT_AI_REFINERY_BINARY_PATH, else target/release/neat_ai_refinery)
-  --parity DIR      the parity/ directory holding the Deno reference sampler
+  --parity DIR      the parity/ directory; its golden/ holds the stored results of
+                    the retired Deno sampler
   --evidence DIR    where the report is written (default docs/evidence)
   --name STEM       file stem for the report (default bench-<os>-<arch>)
   --baseline FILE   fail if this run regressed against that committed report
   --tolerance F     the drift a baseline comparison allows (default 0.25)
-  --min-speedup F   fail unless Refinery beats the Deno sampler by this factor
-  --no-reference    skip the Deno comparison
+  --min-speedup F   fail below F × the retired Deno sampler's stored records/s,
+                    which must have been timed on this OS and architecture
+  --no-reference    skip the comparison with the stored results
   --help";
 
 /// The parsed options.
@@ -210,12 +212,12 @@ impl Options {
     }
 
     /// The Deno comparison, unless it was switched off.
-    fn reference(&self) -> Option<DenoReference> {
+    fn reference(&self) -> Option<BenchReference> {
         if self.no_reference {
             return None;
         }
-        Some(DenoReference {
-            parity_dir: self.parity.clone(),
+        Some(BenchReference {
+            directory: self.parity.join("golden"),
             rate: self.rate,
         })
     }

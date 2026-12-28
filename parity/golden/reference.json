@@ -1,0 +1,609 @@
+{
+  "provenance": {
+    "script": "parity/grq_sampler.ts",
+    "script_sha256": "f57d9b226f1a49bdff92840ba765656a74dc3b7f2f066c2abf1aa84f39bfad31",
+    "commit": "08a6e8c0e757635a3175450155844617699c40c0",
+    "grq_commit": "3ae5a5987bd0c1bc115dd83c50854a574d806b51",
+    "deno": "2.9.9",
+    "seed": 109,
+    "recorded": "2026-12-28"
+  },
+  "results": [
+    {
+      "corpus": {
+        "rule": "fixture",
+        "inputs": 2,
+        "outputs": 1,
+        "shards": 2,
+        "records_per_shard": 500
+      },
+      "rate": 0.5,
+      "source": {
+        "files": [
+          {
+            "name": "shard-a.bin",
+            "bytes": 6000,
+            "sha256": "e4f6f56c6e44b051f3b9d40e060497fb845479bfe77107fed56fa2ea21ba9367"
+          },
+          {
+            "name": "shard-b.bin",
+            "bytes": 6000,
+            "sha256": "8a363a7840e3f2a66fae8b7a4834163664ce79978adbdb9a716589d0be5d0b38"
+          }
+        ]
+      },
+      "records_read": 1000,
+      "records_written": 499,
+      "output": {
+        "name": "sample-50.bin",
+        "bytes": 5988,
+        "sha256": "81ee9e76a0541ebedf1688e83a74167b43e0d08620b512eb6380a73a5de1ba98"
+      },
+      "stored_as": "fixture-2x500-sample-50.bin"
+    },
+    {
+      "corpus": {
+        "rule": "fixture",
+        "inputs": 2,
+        "outputs": 1,
+        "shards": 2,
+        "records_per_shard": 10000
+      },
+      "rate": 0.05,
+      "source": {
+        "files": [
+          {
+            "name": "shard-a.bin",
+            "bytes": 120000,
+            "sha256": "c214dc1bea4e8e6df512360ef755d823ff9a033ef559b8e582cc9b9213b1c6ca"
+          },
+          {
+            "name": "shard-b.bin",
+            "bytes": 120000,
+            "sha256": "ac8b46b1b1436a41848aa0bf48f7db7d05b5f6042d7ada30680250b14d459288"
+          }
+        ]
+      },
+      "records_read": 20000,
+      "records_written": 984,
+      "output": {
+        "name": "sample-5.bin",
+        "bytes": 11808,
+        "sha256": "6a26363d29fc85d5c24827c88e6b3b488a97c40caea99302ca1144e974ea3e05"
+      },
+      "stored_as": "fixture-2x10000-sample-5.bin"
+    },
+    {
+      "corpus": {
+        "rule": "fixture",
+        "inputs": 2,
+        "outputs": 1,
+        "shards": 2,
+        "records_per_shard": 400
+      },
+      "rate": 1.0,
+      "source": {
+        "files": [
+          {
+            "name": "shard-a.bin",
+            "bytes": 4800,
+            "sha256": "e0d771708cb86e814ba15fa2301d002a66f0ce99756facf88fc850f5d4edc3d6"
+          },
+          {
+            "name": "shard-b.bin",
+            "bytes": 4800,
+            "sha256": "cd2da8c651822ccd66e84c17be7404849abf0a0abfa7eabaf740920b256cb511"
+          }
+        ]
+      },
+      "records_read": 800,
+      "records_written": 800,
+      "output": {
+        "name": "sample-100.bin",
+        "bytes": 9600,
+        "sha256": "7e2b05248429d76618fa80a4e05eb2d36234b5e20f8b9bb2b62ec0472cfa7b61"
+      },
+      "stored_as": "fixture-2x400-sample-100.bin"
+    },
+    {
+      "corpus": {
+        "rule": "fixture",
+        "inputs": 2,
+        "outputs": 1,
+        "shards": 1,
+        "records_per_shard": 200
+      },
+      "rate": 1.0,
+      "source": {
+        "files": [
+          {
+            "name": "shard-a.bin",
+            "bytes": 2400,
+            "sha256": "15bc71f07f34ca10b32e2cc14c60cd5887f770a2e7c0e3ce114f8480ea5e2408"
+          }
+        ]
+      },
+      "records_read": 200,
+      "records_written": 200,
+      "output": {
+        "name": "sample-100.bin",
+        "bytes": 2400,
+        "sha256": "1938b6b1dcef9fdd5b3bc808f4054419cf9d009438547a95788d3889a164b1f1"
+      },
+      "stored_as": "fixture-1x200-sample-100.bin"
+    },
+    {
+      "corpus": {
+        "rule": "fixture",
+        "inputs": 2,
+        "outputs": 1,
+        "shards": 1,
+        "records_per_shard": 200
+      },
+      "rate": 0.5,
+      "source": {
+        "files": [
+          {
+            "name": "shard-a.bin",
+            "bytes": 2400,
+            "sha256": "15bc71f07f34ca10b32e2cc14c60cd5887f770a2e7c0e3ce114f8480ea5e2408"
+          }
+        ]
+      },
+      "records_read": 200,
+      "records_written": 98,
+      "output": {
+        "name": "sample-50.bin",
+        "bytes": 1176,
+        "sha256": "3015fdc0036722b528658933ea4ccad7761d657a30f6b6ff4fca7225a8dffe8a"
+      },
+      "stored_as": "fixture-1x200-sample-50.bin"
+    },
+    {
+      "corpus": {
+        "rule": "fixture",
+        "inputs": 2,
+        "outputs": 1,
+        "shards": 1,
+        "records_per_shard": 200
+      },
+      "rate": 0.125,
+      "source": {
+        "files": [
+          {
+            "name": "shard-a.bin",
+            "bytes": 2400,
+            "sha256": "15bc71f07f34ca10b32e2cc14c60cd5887f770a2e7c0e3ce114f8480ea5e2408"
+          }
+        ]
+      },
+      "records_read": 200,
+      "records_written": 22,
+      "output": {
+        "name": "sample-13.bin",
+        "bytes": 264,
+        "sha256": "75dbdc51a82bd96bd0cee31dd991b5c0abc806cef2aa4be0b20f270777acf633"
+      },
+      "stored_as": "fixture-1x200-sample-13.bin"
+    },
+    {
+      "corpus": {
+        "rule": "fixture",
+        "inputs": 2,
+        "outputs": 1,
+        "shards": 1,
+        "records_per_shard": 200
+      },
+      "rate": 0.05,
+      "source": {
+        "files": [
+          {
+            "name": "shard-a.bin",
+            "bytes": 2400,
+            "sha256": "15bc71f07f34ca10b32e2cc14c60cd5887f770a2e7c0e3ce114f8480ea5e2408"
+          }
+        ]
+      },
+      "records_read": 200,
+      "records_written": 10,
+      "output": {
+        "name": "sample-5.bin",
+        "bytes": 120,
+        "sha256": "d380f23e8723be95e0687c237cfdc400ff36944b84be6427fd3e9ddfe6dcbc87"
+      },
+      "stored_as": "fixture-1x200-sample-5.bin"
+    },
+    {
+      "corpus": {
+        "rule": "fixture",
+        "inputs": 2,
+        "outputs": 1,
+        "shards": 1,
+        "records_per_shard": 200
+      },
+      "rate": 0.004,
+      "source": {
+        "files": [
+          {
+            "name": "shard-a.bin",
+            "bytes": 2400,
+            "sha256": "15bc71f07f34ca10b32e2cc14c60cd5887f770a2e7c0e3ce114f8480ea5e2408"
+          }
+        ]
+      },
+      "records_read": 200,
+      "records_written": 1,
+      "output": {
+        "name": "sample-0.bin",
+        "bytes": 12,
+        "sha256": "94d3ffd3b559c8683489cd8b6688603ec456f459777e79ad0619c94ec25173a3"
+      },
+      "stored_as": "fixture-1x200-sample-0.bin"
+    },
+    {
+      "corpus": {
+        "rule": "fixture",
+        "inputs": 2,
+        "outputs": 1,
+        "shards": 3,
+        "records_per_shard": 200
+      },
+      "rate": 0.5,
+      "source": {
+        "files": [
+          {
+            "name": "shard-a.bin",
+            "bytes": 2400,
+            "sha256": "53513a83585c7a780fbb647709f4ded8999675fccfa1fcf50524d238122bf448"
+          },
+          {
+            "name": "shard-b.bin",
+            "bytes": 2400,
+            "sha256": "ee6170b7133a14b55488757ec92559a602604b59aeb07374ec3efe733733528c"
+          },
+          {
+            "name": "shard-c.bin",
+            "bytes": 2400,
+            "sha256": "ede6cdfaa05e22d902517538cd38a0aa3f67c3209e90a6e4c5d00ef510da895a"
+          }
+        ]
+      },
+      "records_read": 600,
+      "records_written": 301,
+      "output": {
+        "name": "sample-50.bin",
+        "bytes": 3612,
+        "sha256": "187987b7b18226edc837375b9f5ea8f873c89041cff2e6535c352a957bee51f9"
+      },
+      "stored_as": "fixture-3x200-sample-50.bin"
+    },
+    {
+      "corpus": {
+        "rule": "fixture",
+        "inputs": 2,
+        "outputs": 1,
+        "shards": 2,
+        "records_per_shard": 300
+      },
+      "rate": 0.5,
+      "source": {
+        "files": [
+          {
+            "name": "shard-a.bin",
+            "bytes": 3600,
+            "sha256": "7ca5fdf354996a655670915633f1adebca4a6b7f926be50dd8aa2492c64b2fc7"
+          },
+          {
+            "name": "shard-b.bin",
+            "bytes": 3600,
+            "sha256": "a6b422d082e63915dc9edd178d45eba68b0304324d4d3b8680c8a1c75c3c2fb9"
+          }
+        ]
+      },
+      "records_read": 600,
+      "records_written": 306,
+      "output": {
+        "name": "sample-50.bin",
+        "bytes": 3672,
+        "sha256": "0a9fddda929a52e91b8a44d870c445073bd229bddb8b88a2ea821115dbc50043"
+      },
+      "stored_as": "fixture-2x300-sample-50.bin"
+    },
+    {
+      "corpus": {
+        "rule": "synthetic",
+        "inputs": 2,
+        "outputs": 1,
+        "shards": 2,
+        "records_per_shard": 400
+      },
+      "rate": 0.5,
+      "source": {
+        "files": [
+          {
+            "name": "shard-000.bin",
+            "bytes": 4800,
+            "sha256": "5b67117fc1c050c3dcc13fc7048f8db5cb876e1a933a6b805c3eaddbf82c19c3"
+          },
+          {
+            "name": "shard-001.bin",
+            "bytes": 4800,
+            "sha256": "b31ae2d797354aff52af0daa1bb2a3ed35dcf0b3c9ed9b13e7b13e841fec1e64"
+          }
+        ]
+      },
+      "records_read": 800,
+      "records_written": 392,
+      "output": {
+        "name": "sample-50.bin",
+        "bytes": 4704,
+        "sha256": "d7590e6d63b0805ce63c529eb5b7234542b14868cb9bf52f3f7c1eb96c67ccd6"
+      },
+      "stored_as": "synthetic-2x400-sample-50.bin"
+    },
+    {
+      "corpus": {
+        "rule": "synthetic",
+        "inputs": 2511,
+        "outputs": 1,
+        "shards": 2,
+        "records_per_shard": 5000
+      },
+      "rate": 0.05,
+      "source": {
+        "files": [
+          {
+            "name": "shard-000.bin",
+            "bytes": 50240000,
+            "sha256": "5f8e9ce570ed92888e6ab5ba6fdfdba05be59517c711901f9e20f0a97864efcd"
+          },
+          {
+            "name": "shard-001.bin",
+            "bytes": 50240000,
+            "sha256": "9a39eb574d94037eed9d92eccf2bdc7f8dff5504c2ed9b912e74c132c3e99d0a"
+          }
+        ]
+      },
+      "records_read": 10000,
+      "records_written": 477,
+      "output": {
+        "name": "sample-5.bin",
+        "bytes": 4792896,
+        "sha256": "d7e3eaf79f561a0d944f938b4513ec315c2ae731e3a87d4d87ae5044a0718f2c"
+      },
+      "stored_as": null
+    },
+    {
+      "corpus": {
+        "rule": "synthetic",
+        "inputs": 2511,
+        "outputs": 1,
+        "shards": 4,
+        "records_per_shard": 10000
+      },
+      "rate": 0.05,
+      "source": {
+        "files": [
+          {
+            "name": "shard-000.bin",
+            "bytes": 100480000,
+            "sha256": "eec99bea049c054e5a587d9872d6b0496bf91e7bcc04a017f5fd1b774fa04787"
+          },
+          {
+            "name": "shard-001.bin",
+            "bytes": 100480000,
+            "sha256": "b9c9a24a606d07893a4a80335cd178754a75d85ec06c72c08e7d40d533b60480"
+          },
+          {
+            "name": "shard-002.bin",
+            "bytes": 100480000,
+            "sha256": "1dc1fda39c4470f08a5069d91e2ac02eb830c3db397c92eaa84d32b625f13fcf"
+          },
+          {
+            "name": "shard-003.bin",
+            "bytes": 100480000,
+            "sha256": "f7d76eaa2a3cc651c8a47d528418ba2eafb368cc2ca8d0494911e0fafb58285d"
+          }
+        ]
+      },
+      "records_read": 40000,
+      "records_written": 1967,
+      "output": {
+        "name": "sample-5.bin",
+        "bytes": 19764416,
+        "sha256": "ff579ea714b74c5a6733c2b7f6c002824c0df38c07bde4210ebfe8ee53fb32be"
+      },
+      "stored_as": null
+    },
+    {
+      "corpus": {
+        "rule": "synthetic",
+        "inputs": 2511,
+        "outputs": 1,
+        "shards": 8,
+        "records_per_shard": 20000
+      },
+      "rate": 0.05,
+      "source": {
+        "files": [
+          {
+            "name": "shard-000.bin",
+            "bytes": 200960000,
+            "sha256": "01210af8094eb2c4cd66580de2fe9a2556ce71c783adc9a4f5b790ce6774877f"
+          },
+          {
+            "name": "shard-001.bin",
+            "bytes": 200960000,
+            "sha256": "9c145a147224efaf46b0c428c03346f9f324290a9f1473f0f863ca42f68e16ce"
+          },
+          {
+            "name": "shard-002.bin",
+            "bytes": 200960000,
+            "sha256": "3f43d979a51bb3875a3ff282bd02fd5f482a633f0f0cd59c517164d5fced2f6c"
+          },
+          {
+            "name": "shard-003.bin",
+            "bytes": 200960000,
+            "sha256": "82404be01103d2fdf738329f16245489c71724a760c91d20b74f7d7f2c4e83ec"
+          },
+          {
+            "name": "shard-004.bin",
+            "bytes": 200960000,
+            "sha256": "8bdee85f332a9efd470b6441336c37a1761ec282b6ba465b5b900a44a8b70aa5"
+          },
+          {
+            "name": "shard-005.bin",
+            "bytes": 200960000,
+            "sha256": "af5c1859b219a011d1c7f9a513a91e248246f351d3df1aa4df30a18a90492ca1"
+          },
+          {
+            "name": "shard-006.bin",
+            "bytes": 200960000,
+            "sha256": "ca6d6e59c1814b7d858ac818e0e21fcacb66bfd6ed09b4fe95e5b8b04bb5e09b"
+          },
+          {
+            "name": "shard-007.bin",
+            "bytes": 200960000,
+            "sha256": "46bf6ec3635343114ab8aabe9296168c871a4087d0bacc2deee92cce2a1e0f0e"
+          }
+        ]
+      },
+      "records_read": 160000,
+      "records_written": 8025,
+      "output": {
+        "name": "sample-5.bin",
+        "bytes": 80635200,
+        "sha256": "121bec23b412720a87d1f560a7e1814109dc12330eca22cfb9c0daeb564207b2"
+      },
+      "stored_as": null
+    }
+  ],
+  "timings": [
+    {
+      "corpus": {
+        "rule": "synthetic",
+        "inputs": 2511,
+        "outputs": 1,
+        "shards": 8,
+        "records_per_shard": 20000
+      },
+      "rate": 0.05,
+      "host": {
+        "os": "linux",
+        "arch": "aarch64",
+        "family": "unix",
+        "cpu_count": 6
+      },
+      "repeats": 3,
+      "elapsed_ms": 576,
+      "peak_rss_kib": 170876,
+      "peak_rss_method": "proc-vmhwm",
+      "taken_from": "docs/evidence/bench-linux-aarch64.json"
+    },
+    {
+      "corpus": {
+        "rule": "synthetic",
+        "inputs": 2511,
+        "outputs": 1,
+        "shards": 4,
+        "records_per_shard": 10000
+      },
+      "rate": 0.05,
+      "host": {
+        "os": "linux",
+        "arch": "x86_64",
+        "family": "unix",
+        "cpu_count": 4
+      },
+      "repeats": 2,
+      "elapsed_ms": 158,
+      "peak_rss_kib": 93884,
+      "peak_rss_method": "proc-vmhwm",
+      "taken_from": "https://github.com/stSoftwareAU/NEAT-AI-Refinery/actions/runs/52166860453"
+    },
+    {
+      "corpus": {
+        "rule": "synthetic",
+        "inputs": 2511,
+        "outputs": 1,
+        "shards": 4,
+        "records_per_shard": 10000
+      },
+      "rate": 0.05,
+      "host": {
+        "os": "macos",
+        "arch": "aarch64",
+        "family": "unix",
+        "cpu_count": 3
+      },
+      "repeats": 2,
+      "elapsed_ms": 134,
+      "peak_rss_kib": 81536,
+      "peak_rss_method": "ps-rss-sampled",
+      "taken_from": "https://github.com/stSoftwareAU/NEAT-AI-Refinery/actions/runs/52166860453"
+    },
+    {
+      "corpus": {
+        "rule": "synthetic",
+        "inputs": 2511,
+        "outputs": 1,
+        "shards": 2,
+        "records_per_shard": 5000
+      },
+      "rate": 0.05,
+      "host": {
+        "os": "linux",
+        "arch": "x86_64",
+        "family": "unix",
+        "cpu_count": 4
+      },
+      "repeats": 1,
+      "elapsed_ms": 82,
+      "peak_rss_kib": 76240,
+      "peak_rss_method": "proc-vmhwm",
+      "taken_from": "https://github.com/stSoftwareAU/NEAT-AI-Refinery/actions/runs/52166860423"
+    },
+    {
+      "corpus": {
+        "rule": "synthetic",
+        "inputs": 2511,
+        "outputs": 1,
+        "shards": 2,
+        "records_per_shard": 5000
+      },
+      "rate": 0.05,
+      "host": {
+        "os": "macos",
+        "arch": "aarch64",
+        "family": "unix",
+        "cpu_count": 3
+      },
+      "repeats": 1,
+      "elapsed_ms": 316,
+      "peak_rss_kib": 62112,
+      "peak_rss_method": "ps-rss-sampled",
+      "taken_from": "https://github.com/stSoftwareAU/NEAT-AI-Refinery/actions/runs/52166860423"
+    },
+    {
+      "corpus": {
+        "rule": "synthetic",
+        "inputs": 2,
+        "outputs": 1,
+        "shards": 2,
+        "records_per_shard": 400
+      },
+      "rate": 0.5,
+      "host": {
+        "os": "linux",
+        "arch": "aarch64",
+        "family": "unix",
+        "cpu_count": 6
+      },
+      "repeats": 1,
+      "elapsed_ms": 17,
+      "peak_rss_kib": 35504,
+      "peak_rss_method": "proc-vmhwm",
+      "taken_from": "docs/evidence/soak-linux-aarch64-consumer.json"
+    }
+  ]
+}

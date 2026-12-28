@@ -1,23 +1,22 @@
 //! Golden parity harness — Refinery's sampler against GRQ's `Sampler.ts`.
 //!
-//! Every test here builds one fixed corpus and runs **both** implementations
-//! over it: the Rust [`neat_ai_refinery::sample`] API, and the golden
-//! reference in `parity/grq_sampler.ts` — the GRQ algorithm extracted so it
-//! can run without GRQ's creature and version state. The invariants asserted
-//! are the ones issue #5 lists, and each is asserted against both outputs, so
-//! a divergence fails the build rather than a production run.
+//! GRQ's sampler is retired. What it published over this harness' fixed
+//! corpora is stored in `parity/golden` (see `docs/parity-harness.md` for how
+//! it was recorded). The comparison tests hold Refinery's output and that
+//! stored one to the same invariants from issue #5, after checking the corpus
+//! just built is the one the stored result was read from. How a corpus is
+//! published can only be tested for Refinery.
 //!
-//! Byte-for-byte equality is deliberately **not** the target: the Deno sampler
-//! draws from `Math.random()` with no seam to seed it, so identical bytes are
-//! unobtainable without changing GRQ. What is compared is the contract a
-//! caller depends on — record validity, provenance, the sampled share, output
-//! ordering, naming, source immutability and publication semantics.
+//! Byte-for-byte equality is deliberately **not** the target: the two draw
+//! from different random generators. What is compared is the contract a caller
+//! depends on — record validity, provenance, the sampled share, output
+//! ordering, naming and source immutability.
 //!
-//! The last two tests close the loop: NEAT-AI's `Creature.evolveDir` opens a
-//! corpus Refinery published, unchanged, and scores creatures against it.
-//!
-//! The Deno half needs `deno` on `PATH`. Without it the Deno-dependent tests
-//! print a skip notice and pass; set `REFINERY_PARITY_REQUIRED=1` — as
+//! The two `evolve_dir` tests close the loop: NEAT-AI's `Creature.evolveDir`
+//! opens a corpus Refinery published, unchanged, and scores creatures against
+//! it. A third test has a soak hand its published corpus to the same script.
+//! Only these three need `deno` on `PATH`. Without it they print a skip notice
+//! and pass; set `REFINERY_PARITY_REQUIRED=1` — as
 //! `.github/workflows/parity.yml` does — to make a missing `deno` fail loud
 //! instead.
 
@@ -30,10 +29,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use common::{encode, TempDir};
+use common::{copy_of_stored, edited_reference, encode, repository, TempDir};
 use neat_ai_refinery::corpus::RecordShape;
 use neat_ai_refinery::manifest::CallerMetadata;
 use neat_ai_refinery::sample::{sample, SampleRate, SampleRequest};
+use neat_ai_refinery::soak::{
+    soak, CorpusDigest, CorpusRule, SoakConfig, SoakError, StoredCorpus, StoredReference,
+    StoredResult,
+};
 
 /// Two inputs and one output — twelve bytes a record, as the unit fixtures use.
 const INPUTS: usize = 2;
@@ -63,7 +66,7 @@ const EVOLVE_DIR_PERMISSIONS: &[&str] = &[
 enum Sampler {
     /// The Rust port under test.
     Refinery,
-    /// The golden reference: GRQ's `Sampler.ts` algorithm.
+    /// The golden reference: the stored results of GRQ's `Sampler.ts`.
     Grq,
 }
 
@@ -71,7 +74,7 @@ impl Sampler {
     fn label(self) -> &'static str {
         match self {
             Self::Refinery => "refinery (rust)",
-            Self::Grq => "grq reference (deno)",
+            Self::Grq => "grq reference (stored)",
         }
     }
 }
@@ -80,12 +83,9 @@ fn shape() -> RecordShape {
     RecordShape::new(INPUTS, OUTPUTS).expect("valid shape")
 }
 
-/// The `parity/` directory holding the Deno half of the harness.
+/// The `parity/` directory holding the stored results and `evolve_dir.ts`.
 fn parity_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("the crate sits inside the workspace")
-        .join("parity")
+    repository("parity")
 }
 
 /// Is `deno` runnable?
@@ -131,24 +131,42 @@ fn run_deno(script: &str, permissions: &[&str], args: &[&str]) -> String {
     stdout
 }
 
-/// Runs the golden GRQ reference sampler over `source`, publishing `output`.
-fn run_grq_sampler(source: &Path, output: &Path, rate: f64) {
-    run_deno(
-        "grq_sampler.ts",
-        &["--allow-read", "--allow-write"],
-        &[
-            "--source",
-            &source.to_string_lossy(),
-            "--output",
-            &output.to_string_lossy(),
-            "--inputs",
-            &INPUTS.to_string(),
-            "--outputs",
-            &OUTPUTS.to_string(),
-            "--rate",
-            &rate.to_string(),
-        ],
-    );
+/// The stored result for one fixture and rate.
+struct Golden {
+    result: StoredResult,
+}
+
+impl Golden {
+    /// Loads it, having checked the fixture just built at `source` is the one
+    /// the retired sampler read.
+    fn of(source: &Path, shards: usize, records_per_shard: usize, rate: f64) -> Self {
+        let reference =
+            StoredReference::load(parity_dir().join("golden")).expect("load the stored results");
+        let corpus = StoredCorpus {
+            rule: CorpusRule::Fixture,
+            inputs: INPUTS,
+            outputs: OUTPUTS,
+            shards,
+            records_per_shard,
+        };
+        let result = reference
+            .result(&corpus, rate)
+            .expect("a stored result")
+            .clone();
+        result
+            .check_source(&CorpusDigest::of(source).expect("digest the fixture"))
+            .expect("the stored result is of this very corpus");
+        Self { result }
+    }
+
+    /// Writes the stored output into `output` under its published name.
+    fn write_to(&self, output: &Path) {
+        fs::create_dir_all(output).expect("create the output directory");
+        let name = self.result.stored_as.as_ref().expect("a stored output");
+        // Loading the reference checked this file's size and SHA-256.
+        let bytes = fs::read(parity_dir().join("golden").join(name)).expect("read it");
+        fs::write(output.join(&self.result.output.name), bytes).expect("write the stored output");
+    }
 }
 
 /// Runs the Rust sampler over `source`, publishing `output`.
@@ -164,11 +182,12 @@ fn run_refinery_sampler(source: &Path, output: &Path, rate: f64, seed: u64) {
     sample(&request).expect("the refinery sampler succeeds");
 }
 
-/// Runs one sampler and returns the published directory.
-fn run_sampler(which: Sampler, source: &Path, output: &Path, rate: f64, seed: u64) {
+/// Puts one sampler's output in `output`: Refinery runs, the reference is
+/// the stored result.
+fn run_sampler(which: Sampler, golden: &Golden, source: &Path, output: &Path, seed: u64) {
     match which {
-        Sampler::Refinery => run_refinery_sampler(source, output, rate, seed),
-        Sampler::Grq => run_grq_sampler(source, output, rate),
+        Sampler::Refinery => run_refinery_sampler(source, output, golden.result.rate, seed),
+        Sampler::Grq => golden.write_to(output),
     }
 }
 
@@ -263,28 +282,51 @@ fn snapshot(dir: &Path) -> Vec<(String, Vec<u8>)> {
     files
 }
 
-/// Asserts every published record came from the source corpus, no record was
+/// Checks every published record came from the source corpus, no record was
 /// invented, and none was duplicated beyond its source multiplicity.
-fn assert_records_originate(which: Sampler, published: &[Vec<u8>], source: &[Vec<u8>]) {
+fn records_originate(published: &[Vec<u8>], source: &[Vec<u8>]) -> Result<(), String> {
     let mut available: HashMap<&[u8], usize> = HashMap::new();
     for record in source {
         *available.entry(record.as_slice()).or_insert(0) += 1;
     }
 
     for record in published {
-        let count = available.get_mut(record.as_slice()).unwrap_or_else(|| {
-            panic!(
-                "{}: published a record that is not in the source corpus: {record:?}",
-                which.label()
-            )
-        });
-        assert!(
-            *count > 0,
-            "{}: published a record more often than the source holds it",
-            which.label()
-        );
+        let count = available.get_mut(record.as_slice()).ok_or_else(|| {
+            format!("published a record that is not in the source corpus: {record:?}")
+        })?;
+        if *count == 0 {
+            return Err("published a record more often than the source holds it".to_string());
+        }
         *count -= 1;
     }
+    Ok(())
+}
+
+fn assert_records_originate(which: Sampler, published: &[Vec<u8>], source: &[Vec<u8>]) {
+    if let Err(reason) = records_originate(published, source) {
+        panic!("{}: {reason}", which.label());
+    }
+}
+
+/// Checks a sample holds exactly the stored records, each as often, in
+/// whatever order. Where they came from is [`records_originate`]'s question.
+fn compare_with_stored(published: &[Vec<u8>], stored: &[Vec<u8>]) -> Result<(), String> {
+    if published.len() != stored.len() {
+        return Err(format!(
+            "published {} records, the stored sample holds {}",
+            published.len(),
+            stored.len()
+        ));
+    }
+    let sorted = |records: &[Vec<u8>]| {
+        let mut records = records.to_vec();
+        records.sort();
+        records
+    };
+    if sorted(published) != sorted(stored) {
+        return Err("published different records from the stored sample".to_string());
+    }
+    Ok(())
 }
 
 /// Both samplers, so every invariant test states its subject once.
@@ -292,16 +334,14 @@ const BOTH: [Sampler; 2] = [Sampler::Refinery, Sampler::Grq];
 
 #[test]
 fn both_samplers_publish_whole_records_that_came_from_the_source() {
-    if !deno_available("both_samplers_publish_whole_records_that_came_from_the_source") {
-        return;
-    }
     let temp = TempDir::new("parity-provenance");
     let source = temp.path().join("trainData-binary");
     let records = build_corpus(&source, 2, 500);
+    let golden = Golden::of(&source, 2, 500, 0.5);
 
     for which in BOTH {
         let output = temp.path().join(format!("out-{which:?}"));
-        run_sampler(which, &source, &output, 0.5, 20_260_831);
+        run_sampler(which, &golden, &source, &output, 20_260_831);
 
         let (_, file) = published_file(which, &output);
         let published = published_records(which, &file);
@@ -316,13 +356,11 @@ fn both_samplers_publish_whole_records_that_came_from_the_source() {
 
 #[test]
 fn both_samplers_keep_close_to_the_requested_share() {
-    if !deno_available("both_samplers_keep_close_to_the_requested_share") {
-        return;
-    }
     let temp = TempDir::new("parity-rate");
     let source = temp.path().join("trainData-binary");
     let total = 20_000;
     build_corpus(&source, 2, total / 2);
+    let golden = Golden::of(&source, 2, total / 2, 0.05);
 
     // Binomial(20 000, 0.05): mean 1000, sd ≈ 30.8. Five standard deviations
     // either way is a bound a correct sampler clears essentially always, and
@@ -331,7 +369,7 @@ fn both_samplers_keep_close_to_the_requested_share() {
 
     for which in BOTH {
         let output = temp.path().join(format!("out-{which:?}"));
-        run_sampler(which, &source, &output, 0.05, 4_242);
+        run_sampler(which, &golden, &source, &output, 4_242);
 
         let (_, file) = published_file(which, &output);
         let kept = published_records(which, &file).len();
@@ -345,18 +383,17 @@ fn both_samplers_keep_close_to_the_requested_share() {
 
 #[test]
 fn both_samplers_randomise_the_output_order_without_losing_a_record() {
-    if !deno_available("both_samplers_randomise_the_output_order_without_losing_a_record") {
-        return;
-    }
     let temp = TempDir::new("parity-order");
     let source = temp.path().join("trainData-binary");
     let records = build_corpus(&source, 2, 400);
+    let golden = Golden::of(&source, 2, 400, 1.0);
+    let mut samples = Vec::new();
 
     for which in BOTH {
         let output = temp.path().join(format!("out-{which:?}"));
         // A rate of 1 keeps everything, so ordering is the only thing left to
         // differ: the sample is a permutation of the source, not a copy of it.
-        run_sampler(which, &source, &output, 1.0, 7);
+        run_sampler(which, &golden, &source, &output, 7);
 
         let (name, file) = published_file(which, &output);
         assert_eq!(name, "sample-100.bin", "{}", which.label());
@@ -375,14 +412,14 @@ fn both_samplers_randomise_the_output_order_without_losing_a_record() {
             "{}: the published order must be randomised, not the source order",
             which.label()
         );
+        samples.push(published);
     }
+
+    compare_with_stored(&samples[0], &samples[1]).expect("both keep exactly the same records");
 }
 
 #[test]
 fn both_samplers_name_the_published_file_the_same_way() {
-    if !deno_available("both_samplers_name_the_published_file_the_same_way") {
-        return;
-    }
     let temp = TempDir::new("parity-naming");
     let source = temp.path().join("trainData-binary");
     build_corpus(&source, 1, 200);
@@ -397,10 +434,11 @@ fn both_samplers_name_the_published_file_the_same_way() {
         (0.05, "sample-5.bin"),
         (0.004, "sample-0.bin"),
     ] {
+        let golden = Golden::of(&source, 1, 200, rate);
         let mut names = Vec::new();
         for which in BOTH {
             let output = temp.path().join(format!("out-{which:?}-{expected}"));
-            run_sampler(which, &source, &output, rate, 99);
+            run_sampler(which, &golden, &source, &output, 99);
             let (name, _) = published_file(which, &output);
             names.push(name);
         }
@@ -415,79 +453,212 @@ fn both_samplers_name_the_published_file_the_same_way() {
 
 #[test]
 fn neither_sampler_changes_the_source_corpus() {
-    if !deno_available("neither_sampler_changes_the_source_corpus") {
-        return;
-    }
     let temp = TempDir::new("parity-immutable");
     let source = temp.path().join("trainData-binary");
     build_corpus(&source, 3, 200);
     let before = snapshot(&source);
 
-    for which in BOTH {
-        let output = temp.path().join(format!("out-{which:?}"));
-        run_sampler(which, &source, &output, 0.5, 5);
-        assert_eq!(
-            snapshot(&source),
-            before,
-            "{}: the source corpus must be byte-identical after sampling",
+    // The stored digest was taken after the retired sampler had run, and
+    // `Golden::of` refuses a corpus that differs from it, so loading the
+    // result shows that run changed nothing.
+    Golden::of(&source, 3, 200, 0.5);
+
+    run_refinery_sampler(&source, &temp.path().join("out"), 0.5, 5);
+    assert_eq!(
+        snapshot(&source),
+        before,
+        "{}: the source corpus must be byte-identical after sampling",
+        Sampler::Refinery.label()
+    );
+}
+
+#[test]
+fn refinery_replaces_a_live_corpus_whole_and_leaves_no_scratch() {
+    let temp = TempDir::new("parity-publish");
+    let source = temp.path().join("trainData-binary");
+    build_corpus(&source, 2, 300);
+    let golden = Golden::of(&source, 2, 300, 0.5);
+    let which = Sampler::Refinery;
+
+    // A live corpus from a previous run, holding a file the new run does not
+    // write. Publication replaces the directory whole, so the stale file must
+    // be gone rather than merged with the new sample.
+    let output = temp.path().join("live");
+    fs::create_dir_all(&output).expect("create the live corpus");
+    fs::write(output.join("sample-99.bin"), vec![0_u8; BYTES_PER_RECORD])
+        .expect("write the stale corpus");
+
+    run_refinery_sampler(&source, &output, 0.5, 13);
+
+    let (name, _) = published_file(which, &output);
+    assert_eq!(
+        name,
+        "sample-50.bin",
+        "{}: the stale corpus must be replaced, not merged",
+        which.label()
+    );
+    assert_eq!(name, golden.result.output.name);
+
+    // Nothing beside the published directory: no staging directory and no
+    // renamed-aside `.deleting-*` left behind.
+    for name in entries(temp.path()) {
+        assert!(
+            !name.contains(".deleting-") && !name.contains(".staging-"),
+            "{}: left scratch behind: {name}",
             which.label()
         );
     }
 }
 
 #[test]
-fn both_samplers_replace_a_live_corpus_whole_and_leave_no_scratch() {
-    if !deno_available("both_samplers_replace_a_live_corpus_whole_and_leave_no_scratch") {
-        return;
-    }
-    let temp = TempDir::new("parity-publish");
+fn a_one_record_change_to_a_refinery_sample_is_refused() {
+    let temp = TempDir::new("parity-one-record");
     let source = temp.path().join("trainData-binary");
-    build_corpus(&source, 2, 300);
+    let records = build_corpus(&source, 2, 400);
+    let golden = Golden::of(&source, 2, 400, 1.0);
 
-    for which in BOTH {
-        // A live corpus from a previous run, holding a file the new run does
-        // not write. Publication replaces the directory whole, so the stale
-        // file must be gone rather than merged with the new sample.
-        let output = temp.path().join(format!("live-{which:?}"));
-        fs::create_dir_all(&output).expect("create the live corpus");
-        fs::write(output.join("sample-99.bin"), vec![0_u8; BYTES_PER_RECORD])
-            .expect("write the stale corpus");
+    let reference = temp.path().join("reference");
+    golden.write_to(&reference);
+    let (_, file) = published_file(Sampler::Grq, &reference);
+    let stored = published_records(Sampler::Grq, &file);
 
-        run_sampler(which, &source, &output, 0.5, 13);
+    let output = temp.path().join("out");
+    run_refinery_sampler(&source, &output, 1.0, 7);
+    let (_, file) = published_file(Sampler::Refinery, &output);
+    let published = published_records(Sampler::Refinery, &file);
+    records_originate(&published, &records).expect("an honest sample comes from the source");
+    compare_with_stored(&published, &stored).expect("an honest sample passes");
 
-        let (name, _) = published_file(which, &output);
-        assert_eq!(
-            name,
-            "sample-50.bin",
-            "{}: the stale corpus must be replaced, not merged",
-            which.label()
-        );
+    let refusal = |changed: &[Vec<u8>]| {
+        compare_with_stored(changed, &stored).expect_err("one record is enough")
+    };
+    let origin_refusal = |changed: &[Vec<u8>]| {
+        records_originate(changed, &records).expect_err("one record is enough")
+    };
+    let different = "published different records from the stored sample";
 
-        // Nothing beside the published directory: no staging directory and no
-        // renamed-aside `.deleting-*` left behind. The reference sampler keeps
-        // GRQ's `.tmp` staging root, which must be empty once it publishes.
-        for entry in fs::read_dir(temp.path()).expect("read the working directory") {
-            let path = entry.expect("read the entry").path();
-            let name = path
-                .file_name()
-                .expect("named")
-                .to_string_lossy()
-                .into_owned();
-            assert!(
-                !name.contains(".deleting-"),
-                "{}: left a renamed-aside directory behind: {name}",
-                which.label()
-            );
-            if name == ".tmp" {
-                assert_eq!(
-                    entries(&path),
-                    BTreeSet::new(),
-                    "{}: left staging scratch behind",
-                    which.label()
-                );
-            }
+    let mut altered = published.clone();
+    altered[0][0] ^= 0xff;
+    assert_eq!(refusal(&altered), different);
+    let reason = origin_refusal(&altered);
+    assert!(reason.contains("not in the source corpus"), "{reason}");
+
+    let mut dropped = published.clone();
+    dropped.pop();
+    assert_eq!(
+        refusal(&dropped),
+        "published 799 records, the stored sample holds 800"
+    );
+
+    let mut duplicated = published.clone();
+    duplicated[0] = duplicated[1].clone();
+    assert_eq!(refusal(&duplicated), different);
+    assert_eq!(
+        origin_refusal(&duplicated),
+        "published a record more often than the source holds it"
+    );
+}
+
+/// Why a stored reference was refused on load.
+fn load_refusal(directory: &Path) -> String {
+    match StoredReference::load(directory).expect_err("the change must be refused") {
+        SoakError::Invariant { check, detail } => {
+            assert_eq!(check, "stored reference");
+            detail
+        }
+        other => panic!("expected an invariant, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_one_record_change_to_a_stored_result_is_refused() {
+    let temp = TempDir::new("parity-stored-change");
+    let name = "fixture-2x400-sample-100.bin";
+    StoredReference::load(copy_of_stored(&temp.path().join("unchanged")))
+        .expect("an unmodified copy loads");
+
+    let altered = copy_of_stored(&temp.path().join("altered"));
+    let mut bytes = fs::read(altered.join(name)).expect("read the stored output");
+    bytes[0] ^= 0xff;
+    fs::write(altered.join(name), &bytes).expect("alter one record");
+    let detail = load_refusal(&altered);
+    assert!(
+        detail.contains(name) && detail.contains("its SHA-256 is"),
+        "{detail}"
+    );
+
+    let removed = copy_of_stored(&temp.path().join("removed"));
+    bytes.truncate(bytes.len() - BYTES_PER_RECORD);
+    fs::write(removed.join(name), &bytes).expect("remove one record");
+    let detail = load_refusal(&removed);
+    assert!(
+        detail.contains(name) && detail.contains("its size is 9588 bytes"),
+        "{detail}"
+    );
+
+    // A result kept as a checksum only is still held to its own arithmetic.
+    let mut written = 0;
+    let miscounted = edited_reference(&temp.path().join("miscounted"), None, |record| {
+        written = record["records_written"].as_u64().expect("a count") + 1;
+        record["records_written"] = written.into();
+    });
+    let detail = load_refusal(&miscounted);
+    assert!(
+        detail.contains(&format!("{written} records of 10048 bytes are not the")),
+        "{detail}"
+    );
+}
+
+#[test]
+fn an_unreadable_stored_reference_is_refused() {
+    let temp = TempDir::new("parity-stored-unreadable");
+    let name = "fixture-2x400-sample-100.bin";
+
+    for missing in ["reference.json", name] {
+        let copy = copy_of_stored(&temp.path().join(format!("without-{missing}")));
+        fs::remove_file(copy.join(missing)).expect("remove a stored file");
+        match StoredReference::load(&copy).expect_err("a missing file is not a reference") {
+            SoakError::Io { path, .. } => assert_eq!(path, copy.join(missing)),
+            other => panic!("expected {missing} to be unreadable, got {other:?}"),
         }
     }
+
+    // The same bytes, so only the link itself can be what is refused.
+    #[cfg(unix)]
+    {
+        let linked = copy_of_stored(&temp.path().join("linked"));
+        let outside = temp.path().join("outside.bin");
+        fs::rename(linked.join(name), &outside).expect("move the output outside");
+        std::os::unix::fs::symlink(&outside, linked.join(name)).expect("link to it");
+        let detail = load_refusal(&linked);
+        assert!(
+            detail.contains(name) && detail.contains("is not a regular file"),
+            "{detail}"
+        );
+
+        // A missing component, then `..`, then a link out of the directory.
+        let traversal = "missing/../link/outside.bin";
+        let named = edited_reference(&temp.path().join("traversal"), Some(name), |record| {
+            record["stored_as"] = traversal.into();
+        });
+        std::os::unix::fs::symlink(temp.path(), named.join("link")).expect("link outside");
+        let detail = load_refusal(&named);
+        assert!(
+            detail.contains(traversal) && detail.contains("not a plain file name"),
+            "{detail}"
+        );
+    }
+
+    let shapeless = edited_reference(&temp.path().join("shapeless"), Some(name), |record| {
+        record["corpus"]["inputs"] = 0.into();
+    });
+    let error = StoredReference::load(&shapeless).expect_err("no record has zero inputs");
+    assert!(matches!(error, SoakError::Corpus { .. }), "{error:?}");
+
+    let malformed = copy_of_stored(&temp.path().join("malformed"));
+    fs::write(malformed.join("reference.json"), "{").expect("truncate the index");
+    let error = StoredReference::load(&malformed).expect_err("half an index is not a reference");
+    assert!(matches!(error, SoakError::Json { .. }), "{error:?}");
 }
 
 #[test]
@@ -559,4 +730,81 @@ fn evolve_dir_rejects_a_corpus_refinery_would_never_publish() {
         stdout.contains("\"consumed\":false"),
         "evolveDir accepted a corpus holding a partial record: {stdout}"
     );
+}
+
+#[test]
+fn a_soak_hands_its_published_corpus_to_evolve_dir_without_a_stored_reference() {
+    if !deno_available("a_soak_hands_its_published_corpus_to_evolve_dir_without_a_stored_reference")
+    {
+        return;
+    }
+    let temp = TempDir::new("parity-soak-consumer");
+
+    let report = soak(&SoakConfig {
+        workspace: temp.path().to_path_buf(),
+        binary: PathBuf::from(env!("CARGO_BIN_EXE_neat_ai_refinery")),
+        shape: shape(),
+        shards: 2,
+        records_per_shard: 400,
+        rate: SampleRate::new(0.5).expect("a valid rate"),
+        rounds: 1,
+        reference: None,
+        consumer: Some(parity_dir()),
+    })
+    .expect("run the soak with its consumer check");
+
+    let consumer = report
+        .consumer
+        .as_ref()
+        .expect("the consumer check was reported");
+    assert!(consumer.consumed, "{}", consumer.summary);
+    assert!(report.reference.is_none(), "no reference was asked for");
+    let markdown = report.to_markdown();
+    assert!(
+        markdown.contains("evolveDir consumed the published corpus"),
+        "{markdown}"
+    );
+}
+
+#[test]
+fn oversized_and_non_regular_reference_indexes_are_refused() {
+    let temp = TempDir::new("index-bounds");
+    StoredReference::load(repository("parity/golden")).expect("committed index is valid");
+    let large = temp.path().join("large");
+    fs::create_dir(&large).unwrap();
+    fs::File::create(large.join("reference.json"))
+        .unwrap()
+        .set_len(1_048_577)
+        .unwrap();
+    let error = StoredReference::load(&large).expect_err("oversized index");
+    assert!(matches!(error, SoakError::Invariant { .. }), "{error}");
+    assert!(
+        error.to_string().contains("stored reference")
+            && error.to_string().contains("index exceeds"),
+        "{error}"
+    );
+    let directory = temp.path().join("directory");
+    fs::create_dir_all(directory.join("reference.json")).unwrap();
+    let error = StoredReference::load(&directory).expect_err("directory index");
+    assert!(
+        error.to_string().contains("stored reference")
+            && error.to_string().contains("regular file"),
+        "{error}"
+    );
+    #[cfg(unix)]
+    {
+        let linked = temp.path().join("linked");
+        fs::create_dir(&linked).unwrap();
+        std::os::unix::fs::symlink(
+            repository("parity/golden/reference.json"),
+            linked.join("reference.json"),
+        )
+        .unwrap();
+        let error = StoredReference::load(&linked).expect_err("linked index");
+        assert!(
+            error.to_string().contains("stored reference")
+                && error.to_string().contains("regular file"),
+            "{error}"
+        );
+    }
 }

@@ -98,7 +98,8 @@ of the cut-over compare directly without new instrumentation:
 
 `records_read` must match between the two on the same corpus; `records_written`
 differs by sampling noise around `rate × records_read`, which is the band the
-[parity harness](parity-harness.md) already holds both samplers to.
+[parity harness](parity-harness.md) holds Refinery and the stored results of
+GRQ's ported sampler to.
 
 What that comparison measured, on a corpus of 160 000 production-shaped records,
 is in [`production-soak.md`](production-soak.md): 214 ms and 13 MiB peak RSS for

@@ -10,6 +10,8 @@ whenever that version moves; see `CONTRIBUTING.md` for how entries are added.
 
 ## [Unreleased]
 
+## [0.1.17] - 2026-12-28
+
 ### Security
 
 - **CodeQL scans PRs into milestone branches (NEAT-AI-Discovery#2651).**
@@ -29,6 +31,16 @@ whenever that version moves; see `CONTRIBUTING.md` for how entries are added.
 
 ### Changed
 
+- **Parity, benchmark and soak runs compare with stored results (#109).** The
+  retired Deno sampler `parity/grq_sampler.ts` is deleted, and what it published
+  is kept in `parity/golden/`. The comparisons now run under plain `cargo test`,
+  and `bench/run.sh` needs no Deno; `soak/run.sh` needs it only for
+  `--consumer`. A bench or soak at inputs with no stored result fails unless
+  `--no-reference` is passed. `--min-speedup` is now a multiple of the old
+  sampler's stored throughput on the same OS and architecture, not of a
+  measurement taken in the same run. `benchmark.yml` compares base and head
+  on the same runner over five repeats, allowing 25% drift in throughput,
+  peak RSS and output size.
 - **Dependabot moves the Markdown lint pin to each core release
   (NEAT-AI-core#1081).** The new `.github/dependabot.yml` runs the
   `github-actions` updater weekly, allowed only NEAT-AI-core, with no cooldown

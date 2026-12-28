@@ -21,7 +21,8 @@ flowchart LR
 ```bash
 ./soak/run.sh                     # production shape, 8 × 20 000 records, rate 0.05
 ./soak/run.sh --rounds 5          # any production_soak option passes through
-./soak/run.sh --consumer          # also re-check NEAT-AI's evolveDir (needs jsr.io)
+./soak/run.sh --consumer          # also re-check NEAT-AI's evolveDir (needs Deno and jsr.io)
+./soak/run.sh --no-reference      # Refinery alone, no stored comparison
 cargo run --release --example production_soak -- --help
 ```
 
@@ -33,6 +34,14 @@ the operating system exactly as production does. The script builds through
 `scripts/cargo-build-cleanup.sh`, so its scratch build output is reclaimed
 afterwards, and it points `NEAT_AI_REFINERY_BINARY_PATH` at that build unless
 the caller has already set it.
+
+The old Deno sampler no longer runs. The soak compares with its
+[stored results](parity-harness.md#where-the-stored-results-came-from), so only
+`--consumer` needs Deno, with or without `--no-reference`. A run at inputs with
+no stored result fails, naming them, unless `--no-reference` is passed. The
+stored timing is the last one measured, never retimed; the report uses the one
+from its own OS and architecture when there is one, otherwise one from another
+host, and names the host and source.
 
 A report is written to `docs/evidence/soak-<os>-<arch>.json` and `.md`. The
 name carries the host, so a macOS and a Linux report sit side by side rather
@@ -50,7 +59,8 @@ somebody skims past.
 | Output geometry is valid | each published corpus is re-opened and verified against its own `manifest.json` — shape, byte length, whole records, record count, SHA-256 |
 | No source corpus mutation | the source is SHA-256 digested file by file before the first round and after the last, and the digests must match |
 | Atomic publication survives failure | a run is forced to fail on a corpus ending mid-record; the previously published corpus must be byte-identical afterwards and no staging or aside directory may be left behind |
-| Throughput and peak RSS | both implementations are run as child processes by the same measuring code |
+| Agreement with the old sampler's stored result | the corpus built must match the stored source digest, and each round must read the same `records_read` and publish the same file name |
+| Throughput and peak RSS | each round's binary is measured, and reported beside the old sampler's stored timing and peak RSS |
 | `evolveDir` still consumes the corpus | optional `--consumer`: `parity/evolve_dir.ts` evolves a creature over the corpus Refinery published |
 
 Peak memory is **sampled, not instrumented**: on Linux the kernel's own
@@ -72,7 +82,8 @@ does not rescue it.
 | `linux` / `aarch64`, 6 CPUs — production shape, 8 × 20 000 records | [`soak-linux-aarch64.md`](evidence/soak-linux-aarch64.md) |
 | `linux` / `aarch64` — small shape, with the `evolveDir` consumer check | [`soak-linux-aarch64-consumer.md`](evidence/soak-linux-aarch64-consumer.md) |
 
-At the production record shape, 160 000 records of 10 048 bytes:
+The last figures measured with both samplers running, at the production record
+shape, 160 000 records of 10 048 bytes:
 
 | Sampler | Elapsed | Records/s | Peak RSS |
 | --- | --- | --- | --- |
@@ -81,9 +92,9 @@ At the production record shape, 160 000 records of 10 048 bytes:
 | Deno `Sampler.ts` | 642 ms | 249 221 | 168 476 KiB |
 
 Both read all 160 000 records. Refinery kept 7 865 / 8 034 / 7 947 and the Deno
-sampler 7 976 — the sampling noise around `rate × records_read` the parity
-harness already holds both to. Round 1 is slower than the rounds after it
-because the corpus has just been written and is not yet in the page cache.
+sampler 7 976 — within the sampling noise around `rate × records_read`. Round 1
+is slower than the rounds after it because the corpus has just been written and
+is not yet in the page cache.
 
 **macOS**: `.github/workflows/soak.yml` runs the same soak on
 `macos-latest` and `ubuntu-latest` for every pull request and publishes each
@@ -114,6 +125,7 @@ revert of the removal, not an environment variable:
 
 - a sampling run that exits non-zero without a cause in its own output;
 - a published corpus `evolveDir` cannot consume;
-- `records_read` differing between the two implementations on one corpus;
+- `records_read` differing between the two implementations on one corpus (the
+  soak now checks Refinery's against the stored result);
 - a source corpus whose bytes changed;
 - a live corpus directory missing or half-built after a failed run.

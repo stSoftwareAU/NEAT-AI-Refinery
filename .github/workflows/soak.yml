@@ -4,9 +4,10 @@ name: Production Soak
 #
 # The cut-over is gated on evidence from representative macOS *and* Linux
 # hosts, so the soak runs on both: repeated sampling rounds through the release
-# binary at the production record shape, the Deno sampler over the same corpus
-# for the throughput and peak-RSS comparison, source-immutability digests, and
-# a deliberately failed run proving the published corpus survives it.
+# binary at the production record shape, a throughput and peak-RSS comparison
+# with the stored results of the retired Deno sampler (parity/golden/),
+# source-immutability digests, and a deliberately failed run proving the
+# published corpus survives it.
 #
 # The corpus is smaller than a fleet run — a hosted runner has neither the disk
 # nor the minutes for 1.5 GiB — so the numbers here are a regression signal,
