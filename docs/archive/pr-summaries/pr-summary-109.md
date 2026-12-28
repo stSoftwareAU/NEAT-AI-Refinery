@@ -40,8 +40,11 @@ Deno is still needed for the `evolveDir` check. Removing it is #110.
   varies with runner speed. In the last 48 successful benchmark runs per OS, a
   0.75 floor would have failed 1 of 96. It catches a slowdown of roughly 2 to 3
   times, not a small one.
-- The gate refuses a timing stored from another platform. Inputs with no stored
-  result are an error unless `--no-reference` is given.
+- The gate refuses a timing stored from another platform, and the report then
+  gives no speedup. Inputs with no stored result are an error unless
+  `--no-reference` is given.
+- Stored output names must be plain file names of regular files, so the index
+  cannot lead a read out of `parity/golden/`.
 - Reports already committed under `docs/evidence/` still load: the old shape is
   read, and `stored` is absent rather than required.
 
@@ -72,79 +75,129 @@ the commit, script checksum, Deno version, seed and command.
 | Check                                                     | Result                                                    |
 | --------------------------------------------------------- | --------------------------------------------------------- |
 | `./quality.sh`                                            | exit 0, "All quality checks passed!"                      |
-| Parity tests with no `deno` on `PATH`                     | 8 ran and passed; 3 `evolveDir` tests printed SKIPPED     |
+| Parity tests with no `deno` on `PATH`                     | 9 ran and passed; 3 `evolveDir` tests printed SKIPPED     |
 | `./parity/run.sh`                                         | exit 0                                                    |
 | `./soak/run.sh --shards 2 --records 5000 --rounds 3`      | exit 0                                                    |
 | `./soak/run.sh` with `--consumer --no-reference`          | exit 0, `"consumed":true`                                 |
-| `./bench/run.sh --repeats 3 --min-speedup 0.75` (8×20000) | exit 0, 251 ms, 2.29× the stored rate                     |
+| `./bench/run.sh --repeats 3 --min-speedup 0.75` (8×20000) | exit 0, 259 ms, 2.22× the stored rate                     |
 | `./bench/run.sh` with the CI arguments, on linux/aarch64  | exit 1 as designed: that size has no linux/aarch64 timing |
 
-The four `parity`, `soak` and `bench` script runs that exited 0 and the one
-refusal were made at `e88f1f4`; later commits change tests, docs and one help
-line. Timings were taken on a shared, parallel host and are indicative only.
+The two `bench` runs and the run with no `deno` were made at `abeff7e`, and the
+rest at `87dd224`; the commit between them changes no benchmark code. Timings
+were taken on a shared, parallel host and are indicative only.
 
 ## Acceptance Criteria
 
 <!-- vibe-spec-review inputs="diff+issue-body" -->
 
 - **met** — The parity tests run without Deno and refuse a one-record change,
-  shown by a test. Evidence:
-  `a_one_record_change_to_a_refinery_sample_is_refused` and
-  `a_one_record_change_to_a_stored_result_is_refused` in
-  `refinery/tests/parity_harness.rs`, passing with no `deno` on `PATH`. The
-  `evolveDir` tests in that file still need Deno (#110). reviewer: met
+  shown by a test — evidence:
+  `refinery/tests/parity_harness.rs::a_one_record_change_to_a_refinery_sample_is_refused`
+  and
+  `refinery/tests/parity_harness.rs::a_one_record_change_to_a_stored_result_is_refused`
+  — reviewer: met — reason: the reviewer reads this as the comparisons with the
+  old sampler; the three `evolveDir` tests in that file still need Deno (#110),
+  so "every test in the file" would be partial.
 - **met** — The document that describes the method says where the stored results
-  came from. Evidence: `docs/parity-harness.md`, "Where the stored results came
-  from". reviewer: met
+  came from — evidence: `docs/parity-harness.md:92` — reviewer: met
 - **unrequested** — The CI speed gate changes from 1.25× over 2 repeats to 0.75×
-  over 5. reviewer: unrequested reason: the old ratio compared two timings from
-  one runner; a stored timing needs a floor that allows for runner speed.
+  over 5 — evidence: `.github/workflows/benchmark.yml:57` — reviewer:
+  unrequested — reason: the old ratio compared two timings from one runner; a
+  stored timing needs a floor that allows for runner speed.
 - **unrequested** — The soak's `--consumer` check no longer depends on having a
-  reference. reviewer: unrequested reason: it used to be reached through the
-  Deno reference, which is gone.
-- **unrequested** — The benchmark and soak fail for inputs with no stored result
-  unless `--no-reference` is given. reviewer: unrequested reason: the old
-  sampler could run on any inputs; without it, passing silently would hide that
-  nothing was compared.
+  reference — evidence: `refinery/src/soak/run.rs:113` — reviewer: unrequested —
+  reason: it used to be reached through the Deno reference, which is gone.
+- **unrequested** — A third parity test needs Deno — evidence:
+  `refinery/tests/parity_harness.rs::a_soak_hands_its_published_corpus_to_evolve_dir_without_a_stored_reference`
+  — reviewer: unrequested — reason: it covers the rewired `--consumer` path,
+  which had no test.
+- **unrequested** — Stored file names that are not plain, and symlinks, are
+  refused — evidence: `refinery/src/soak/reference.rs:310` — reviewer:
+  unrequested — reason: the Standards review asked for it.
+- **unrequested** — `cargo test` also runs the `production_soak` example's tests
+  — evidence: `refinery/Cargo.toml:18` — reviewer: unrequested — reason: the
+  Standards review found that example's changed options untested.
+
+The Spec reviewer read the diff at `d538bf3`. The two later commits are clean-up
+from the Standards review and do not change the entries above.
 
 ## Standards Review
 
 <!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
 
-- **violation** — `refinery/src/soak/run.rs`: the rewired `--consumer` path had
-  no test. reason: fixed in this diff, by
+- **violation** — a CI gate must not judge one timing against a stored constant
+  — evidence: `.github/workflows/benchmark.yml:57` — reason: **not fixed.** #109
+  says to keep the last measured numbers and not time the old sampler again, so
+  a speed gate against it can only use a constant. The other options are to make
+  the CI timing report-only, or to time the base and head builds in one job.
+- **violation** — the rewired `--consumer` path had no test — evidence:
+  `refinery/src/soak/run.rs:113` — reason: fixed in this diff, by
   `a_soak_hands_its_published_corpus_to_evolve_dir_without_a_stored_reference`
   and `a_soak_that_cannot_run_its_consumer_check_fails`.
-- **violation** — `.github/workflows/benchmark.yml`: the changed gate had no
-  negative validator test. reason: fixed in this diff, by
-  `a_benchmark_gate_that_lost_its_floor_is_refused`.
-- **clean** — named tests exist, stub fidelity, persisted data shape, fail loud,
-  refusal tests, dummy and "how" tests, test-only members, workflow security,
-  commit safety, Australian English, CHANGELOG entry.
+- **violation** — the changed benchmark gate had no negative validator test —
+  evidence: `refinery/tests/corpus_runner.rs:142` — reason: fixed in this diff,
+  by `a_benchmark_gate_that_lost_its_floor_is_refused`.
+- **violation** — the soak example's option wiring had no test — evidence:
+  `refinery/examples/production_soak.rs:242` — reason: fixed in this diff.
+- **violation** — tests took expected report text from the code under test, or
+  left it unasserted — evidence: `refinery/src/soak/reference.rs:509` — reason:
+  fixed in this diff.
+- **violation** — new error branches had no test — evidence:
+  `refinery/tests/parity_harness.rs:613` — reason: fixed in this diff.
+- **violation** — a file name from the index was joined to a path unchecked, and
+  a symlink was followed — evidence: `refinery/src/soak/reference.rs:310` —
+  reason: fixed in this diff.
+- **violation** — the same-platform rule was written twice — evidence:
+  `refinery/src/soak/host.rs:40` — reason: fixed in this diff.
+- **violation** — test helpers discarded errors — evidence:
+  `refinery/tests/build_cleanup_wiring.rs:218` — reason: fixed in this diff.
+- **violation** — doc comments left out errors or claimed too much — evidence:
+  `refinery/src/soak/run.rs:47` — reason: fixed in this diff.
+- **violation** — library members existed only for tests — evidence:
+  `refinery/src/soak/reference.rs:310` — reason: fixed in this diff. The unused
+  derives and the public `output` method are gone; the `Stored*` exports stay
+  because the parity tests #109 asks for look results up through them.
+- **violation** — an assertion could not fail — evidence:
+  `refinery/tests/parity_harness.rs:455` — reason: fixed in this diff.
+- **violation** — a report gave a speedup against another platform's timing —
+  evidence: `refinery/src/bench/report.rs:176` — reason: fixed in this diff.
+- **violation** — two shell-script tests claimed more than they reached —
+  evidence: `refinery/tests/build_cleanup_wiring.rs:352` — reason: fixed in this
+  diff.
+- **violation** — refusal tests did not assert the rule that refused — evidence:
+  `refinery/src/soak/reference.rs:552` — reason: fixed in this diff.
+- **clean** — fail-loud behaviour, old report shapes, path confinement, removal
+  of the old sampler, one owner per rule, refusal tests, workflow validator, doc
+  comments and figures, Australian English, secrets.
 
-Both reviews read the diff at `e88f1f4`. The fixes in `2415649` were checked by
-the tests and the quality gate, not by a second review.
+The first two fixed entries came from a review at `e88f1f4`. The others came
+from six later rounds, the last over `87dd224`, where only the first entry
+still stood. The reviewers were not shown this summary file.
 
 ## Test Plan
 
 ### Added
 
 - `refinery/tests/parity_harness.rs`: the two one-record tests and the soak
-  consumer test above.
+  consumer test above; a missing, malformed, linked or wrongly named stored file
+  is refused.
 - `refinery/tests/soak_evidence.rs`: refuses a stored reference with another
   corpus, record count or file name; refuses inputs with no stored result; fails
   when the consumer check cannot run; old evidence still loads.
 - `refinery/tests/benchmark_evidence.rs`: the same refusals for another corpus,
   another record count and missing results; refuses a reference rate no case
   samples at; old evidence still loads.
-- `refinery/tests/build_cleanup_wiring.rs`: the bench and soak scripts run
-  without Deno; `--consumer` runs it, and fails before building when it is
-  missing.
+- `refinery/tests/build_cleanup_wiring.rs`: the bench and soak scripts run with
+  no Deno installed; the `--consumer` preflight reports the Deno it finds, and
+  fails before building when there is none.
+- `refinery/examples/production_soak.rs`: `--consumer` and `--no-reference` are
+  chosen separately.
 - `refinery/tests/corpus_runner.rs`: a benchmark workflow without its floor or
   repeats is refused.
-- Unit tests in `refinery/src/soak/reference.rs` and
-  `refinery/src/bench/report.rs`: platform choice, omitted fields, uncommitted
-  outputs, and the gate for this and another platform.
+- Unit tests in `refinery/src/soak/reference.rs`, `refinery/src/soak/host.rs`
+  and `refinery/src/bench/report.rs`: platform choice, omitted fields, what
+  differs in a source corpus, unsafe file names, the origin sentence, and the
+  gate and report wording for this and another platform.
 
 ### Changed
 
