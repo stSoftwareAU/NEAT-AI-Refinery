@@ -39,10 +39,10 @@ version changes, so a PR that lands source at an unchanged version ships
 nothing. `version-increment.yml` bumps the patch for you on any PR touching
 `refinery/src/**`, `refinery/Cargo.toml` or `Cargo.lock`; bumping it yourself
 is fine, and going *backwards* fails the job. `scripts/auto-version.sh` is the
-script behind it, taken verbatim from NEAT-AI-Ockham — including its header,
-which still cites Ockham's own issue numbers. No job compares it against
-Ockham, so unlike `scripts/runlib.sh` that copy is a point-in-time one;
-`scripts/test-auto-version.sh` is what holds its behaviour.
+script behind it, copied byte-for-byte from NEAT-AI-core `Develop` and never
+edited here: change it in core, then copy it again. NEAT-AI-core's
+`scripts/check-family-script-copies.sh` compares the two, and
+`scripts/test-auto-version.sh` holds its behaviour here.
 
 `scripts/runlib.sh` is copied byte-for-byte from NEAT-AI-core `Develop` and is
 never edited here, and it needs `cargo`, `rustc` and `jq` on the host.
