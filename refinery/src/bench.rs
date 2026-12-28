@@ -40,10 +40,11 @@
 //!
 //! 1. [`Comparison`] holds a run against a committed baseline report from the
 //!    same corpus — the repeatable manual benchmark, run on one host against
-//!    its own previous numbers.
+//!    its own previous numbers. CI uses this comparison between base and head
+//!    on one runner.
 //! 2. [`BenchReport::check_speedup`] holds this run's throughput to a floor
 //!    against the retired Deno sampler's stored timing for the same platform —
-//!    the gate CI enforces. A stored timing from another operating system or
+//!    an optional manual gate. A stored timing from another operating system or
 //!    architecture is refused rather than judged.
 //!
 //! Both fail loud. A regression is an error, never a line inside a report that

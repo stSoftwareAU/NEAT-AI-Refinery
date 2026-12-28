@@ -44,7 +44,7 @@ const CALLERS: [Caller; 3] = [
         file: "benchmark.yml",
         cache_key_suffix: "bench",
         script: "./bench/run.sh",
-        args: "--shards 4 --records 10000 --repeats 5 --ci-baseline --tolerance 0.10",
+        args: "--shards 4 --records 10000 --repeats 5 --ci-baseline --tolerance 0.25",
         evidence_name: "bench",
         job_summary: "true",
     },
@@ -148,7 +148,7 @@ fn a_benchmark_gate_that_lost_its_floor_is_refused() {
 
     for (from, to) in [
         (" --ci-baseline", ""),
-        ("--tolerance 0.10", "--tolerance 0.50"),
+        ("--tolerance 0.25", "--tolerance 0.50"),
         ("--repeats 5", "--repeats 1"),
     ] {
         let weakened = yaml.replace(from, to);

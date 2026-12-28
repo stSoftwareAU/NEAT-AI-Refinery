@@ -408,8 +408,9 @@ rate 0.05:
 A run can be held to a committed baseline (`--baseline`, same corpus and host)
 or to a multiple of the old sampler's stored throughput on the same OS and
 architecture (`--min-speedup`); both fail the run rather than warn.
-`.github/workflows/benchmark.yml` enforces the second on macOS and Linux for
-every pull request and publishes the numbers to the job summary. The method, the
+`.github/workflows/benchmark.yml` enforces the baseline comparison between the
+pull request base and head on one runner on macOS and Linux, and publishes the
+numbers to the job summary. `--min-speedup` is an optional manual gate. The method, the
 gates and what the numbers are *not* are in
 [`docs/benchmarks.md`](docs/benchmarks.md).
 

@@ -109,9 +109,20 @@ It also fails a case that vanished, grew its peak memory, or grew its output.
 The CI regression gate builds the pull request base commit and head in separate
 worktrees and target directories on the same runner. Both measure 4 × 10 000
 production-shaped records, taking the fastest of five repeats. The head uses
-`--baseline` with the base report and `--tolerance 0.10`: throughput below
-90% of base, peak RSS above 110%, or output size above 110% fails. Manual
+`--baseline` with the base report and `--tolerance 0.25`: throughput below
+75% of base, peak RSS above 125%, or output size above 125% fails. Manual
 workflow runs compare the selected commit with itself.
+
+The 25% tolerance accommodates same-transform measurement variation. The earlier
+local base/head run recorded in the PR summary gave sample throughput 0.86×
+and quantise 0.87× without a diagnosed transform slowdown. The PR review also
+reported CI run 52220560875 pairs of 507/442 ms (Linux quantise), 484/424 ms
+(macOS quantise) and 104/92 ms (macOS pipeline), with unchanged transforms.
+Those CI figures are review-reported: downloading the run logs during this fix
+was refused with HTTP Forbidden. Reversing the pairs gives throughput ratios
+0.872, 0.876 and 0.885, all inside the 0.75 floor. The previously reported
+71/140 and 92/130 ms slowdowns give 0.507 and 0.708, still below that floor.
+These shared-runner timings justify a noise allowance, not a performance claim.
 
 `bench/run.sh --ci-baseline` requires `BENCH_BASE_SHA`, a full commit SHA.
 It fetches that tip explicitly, so shallow checkouts work. The base runs with

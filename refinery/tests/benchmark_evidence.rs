@@ -348,7 +348,7 @@ fn compares_refinery_against_the_stored_reference_and_gates_on_it() {
         assert!(markdown.contains(named), "{named} is missing: {markdown}");
     }
 
-    // The gate is the one CI enforces: a floor it must clear, not a claim. It
+    // The optional manual gate sets a floor it must clear, not a claim. It
     // is judged on the platform the timing was stored from, whatever this is.
     let mut there = report.clone();
     there.host = origin.host.clone();

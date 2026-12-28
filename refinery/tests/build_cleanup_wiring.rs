@@ -41,19 +41,23 @@ const SCRATCH_DIR: &str = ".rust-build-targets";
 const NO_REFERENCE: [&str; 1] = ["--no-reference"];
 
 /// Variables a fixture run must not inherit from the caller's build setup.
-const CLEARED_ENV: [&str; 6] = [
+const CLEARED_ENV: [&str; 8] = [
     "CARGO_TARGET_DIR",
     "CARGO_BUILD_TARGET_DIR",
     "NEAT_CARGO_CLEANUP_ROOT",
     "NEAT_AI_REFINERY_BINARY_PATH",
     "RUSTUP_TOOLCHAIN",
     "SHIM_CARGO_EXIT",
+    "BENCH_BASE_SHA",
+    "SHIM_REPORT_COUNT",
 ];
 
 /// Logs every invocation as one line: the arguments, then the two variables
 /// the scripts set, `unset` when absent. `metadata` reports the fixture's
 /// `target/`, `build` writes a release binary into `CARGO_TARGET_DIR`, and
-/// `run`/`test` exit with `SHIM_CARGO_EXIT`.
+/// `run`/`test` write the requested evidence report(s) and exit with
+/// `SHIM_CARGO_EXIT`. Reports only exercise script discovery and forwarding;
+/// the real benchmark JSON format is covered by benchmark_evidence.rs.
 const CARGO_SHIM: &str = r#"#!/usr/bin/env bash
 set -euo pipefail
 printf '%s\tCARGO_TARGET_DIR=%s\tNEAT_AI_REFINERY_BINARY_PATH=%s\n' \
@@ -67,6 +71,16 @@ case "${1-}" in
     dd if=/dev/zero of="$CARGO_TARGET_DIR/release/neat_ai_refinery" bs=1024 count=128 2>/dev/null
     ;;
   run|test)
+    previous=""
+    for arg in "$@"; do
+      if [[ "$previous" == "--evidence" ]]; then
+        mkdir -p "$arg"
+        for ((i=0; i<${SHIM_REPORT_COUNT:-1}; i++)); do
+          printf '{}\n' > "$arg/report-$i.json"
+        done
+      fi
+      previous="$arg"
+    done
     exit "${SHIM_CARGO_EXIT:-0}"
     ;;
 esac
@@ -557,5 +571,114 @@ fn corpus_ci_uses_and_preserves_the_restored_workspace_target() {
         .filter(|call| matches!(call.subcommand(), "build" | "run"))
     {
         assert_eq!(call.target_dir.as_deref(), cached.to_str());
+    }
+}
+
+#[test]
+fn ci_baseline_passes_the_base_report_to_the_head_in_separate_targets() {
+    let fixture = Fixture::new("ci-baseline", &[BENCH]);
+    let sha = commit_fixture(&fixture);
+    let output = fixture.run(BENCH, &["--ci-baseline"], &[("BENCH_BASE_SHA", &sha)]);
+    assert!(output.status.success(), "{}", describe(&output));
+    let runs: Vec<_> = fixture
+        .invocations()
+        .into_iter()
+        .filter(|i| i.subcommand() == "run")
+        .collect();
+    assert_eq!(runs.len(), 2);
+    assert!(
+        runs[0].args.contains(" --no-reference --evidence "),
+        "{runs:?}"
+    );
+    let evidence = runs[0].args.split(" --evidence ").nth(1).unwrap();
+    assert!(
+        runs[1]
+            .args
+            .ends_with(&format!(" --baseline {evidence}/report-0.json")),
+        "{runs:?}"
+    );
+    assert_ne!(runs[0].target_dir, runs[1].target_dir);
+    assert!(runs.iter().all(|run| run.target_dir.is_some()));
+}
+
+fn commit_fixture(fixture: &Fixture) -> String {
+    for args in [
+        vec!["init", "--quiet"],
+        vec!["add", "Cargo.toml", BENCH, HELPER],
+        vec![
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "--quiet",
+            "-m",
+            "Fixture",
+        ],
+        vec!["remote", "add", "origin", fixture.root.to_str().unwrap()],
+    ] {
+        let output = Command::new("git")
+            .args(args)
+            .current_dir(&fixture.root)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{}", describe(&output));
+    }
+    let output = Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(&fixture.root)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", describe(&output));
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+#[test]
+fn ci_baseline_refuses_missing_or_short_base_before_measurement() {
+    for (sha, message) in [
+        (None, "benchmark base commit is required"),
+        (Some("abcd"), "benchmark base must be a full commit SHA"),
+    ] {
+        let fixture = Fixture::new("ci-base-invalid", &[BENCH]);
+        let env: Vec<_> = sha.map(|s| ("BENCH_BASE_SHA", s)).into_iter().collect();
+        let output = fixture.run(BENCH, &["--ci-baseline"], &env);
+        assert!(!output.status.success());
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(message),
+            "{}",
+            describe(&output)
+        );
+        assert!(!fixture
+            .invocations()
+            .iter()
+            .any(|i| i.subcommand() == "run"));
+    }
+}
+
+#[test]
+fn ci_baseline_refuses_missing_or_multiple_reports_before_measuring_head() {
+    for count in ["0", "2"] {
+        let fixture = Fixture::new("ci-base-report", &[BENCH]);
+        let sha = commit_fixture(&fixture);
+        let output = fixture.run(
+            BENCH,
+            &["--ci-baseline"],
+            &[("BENCH_BASE_SHA", &sha), ("SHIM_REPORT_COUNT", count)],
+        );
+        assert!(!output.status.success());
+        assert!(
+            String::from_utf8_lossy(&output.stderr)
+                .contains("benchmark base must produce exactly one JSON report"),
+            "{}",
+            describe(&output)
+        );
+        assert_eq!(
+            fixture
+                .invocations()
+                .iter()
+                .filter(|i| i.subcommand() == "run")
+                .count(),
+            1
+        );
     }
 }

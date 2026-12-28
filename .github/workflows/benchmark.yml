@@ -6,7 +6,7 @@ name: Benchmark
 # over the same synthetic corpus on macOS and Linux, and compares it with the
 # stored results of the retired Deno sampler (parity/golden/).
 #
-# Base and head run on the same runner; a 10% regression in throughput,
+# Base and head run on the same runner; a 25% regression in throughput,
 # peak RSS or output size fails through the benchmark baseline comparison.
 #
 # The corpus is smaller than a fleet run — a hosted runner has neither the disk
@@ -45,6 +45,6 @@ jobs:
       timeout-minutes: 30
       cache-key-suffix: bench
       script: ./bench/run.sh
-      args: "--shards 4 --records 10000 --repeats 5 --ci-baseline --tolerance 0.10"
+      args: "--shards 4 --records 10000 --repeats 5 --ci-baseline --tolerance 0.25"
       evidence-name: bench
       job-summary: true

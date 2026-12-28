@@ -39,7 +39,7 @@ whenever that version moves; see `CONTRIBUTING.md` for how entries are added.
   `--no-reference` is passed. `--min-speedup` is now a multiple of the old
   sampler's stored throughput on the same OS and architecture, not of a
   measurement taken in the same run. `benchmark.yml` compares base and head
-  on the same runner over five repeats, allowing 10% drift in throughput,
+  on the same runner over five repeats, allowing 25% drift in throughput,
   peak RSS and output size.
 - **Dependabot moves the Markdown lint pin to each core release
   (NEAT-AI-core#1081).** The new `.github/dependabot.yml` runs the

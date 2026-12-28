@@ -15,7 +15,7 @@ compare Refinery with them. `parity/grq_sampler.ts` is deleted.
   timed again. `--min-speedup` is now a multiple of its stored records per
   second on the same OS and architecture.
 - **CI regression gate:** base and head builds run on the same runner with five
-  repeats and a 10% tolerance for throughput, peak RSS and output size. Stored
+  repeats and a 25% tolerance for throughput, peak RSS and output size. Stored
   Deno timings remain reported comparisons.
 
 Deno is still needed for the `evolveDir` check. Removing it is #110.
@@ -38,7 +38,7 @@ Deno is still needed for the `evolveDir` check. Removing it is #110.
   and it checks source digests, record counts, file names, sizes and SHA-256.
 - CI fetches the base tip explicitly and builds it in a temporary worktree and
   separate target directory. The base uses `--no-reference`; the head compares
-  through `Comparison::of` with `--baseline` and `--tolerance 0.10`.
+  through `Comparison::of` with `--baseline` and `--tolerance 0.25`.
 - The optional `--min-speedup` gate refuses a timing stored from another
   platform. The report gives no speedup for such a timing; CI uses the base/head
   comparison instead. Inputs with no stored result are an error unless
@@ -171,7 +171,7 @@ reviewers were not shown this summary file.
 ## PR #112 feedback validation
 
 - `cargo test --test corpus_runner --test parity_harness --test benchmark_evidence`
-  passed on this head, as did `cargo test --lib bench::baseline`.
+  passed on the earlier feedback head, as did `cargo test --lib bench::baseline`.
 - `cargo clippy --workspace --all-targets --all-features -- -D warnings`,
   `cargo fmt --all -- --check`, ShellCheck for `bench/run.sh` and `actionlint`
   passed.
@@ -181,7 +181,7 @@ reviewers were not shown this summary file.
   revisions and exited 1 through the new gate: sample was 0.86× and quantise
   0.87× baseline throughput at 10% tolerance. These timings are indicative on a
   shared host; they are not evidence of a diagnosed implementation slowdown. The
-  threshold was kept intact.
+  later feedback fix raises the tolerance to 25% to accommodate this noise.
 - `./quality.sh` exited 1 at markdownlint, scanning worker-generated
   `.git/graft/` and `.git/worktrees/.../graft/` Markdown. Shell checks before
   that stage passed. No repository lint exclusions were changed.
@@ -203,11 +203,15 @@ reviewers were not shown this summary file.
   samples at; old evidence still loads.
 - `refinery/tests/build_cleanup_wiring.rs`: the bench and soak scripts run with
   no Deno installed; the `--consumer` preflight reports the Deno it finds, and
-  fails before building when there is none.
+  fails before building when there is none. The CI baseline tests also drive
+  real git fetch/worktree operations against a local fixture, checking report
+  forwarding and distinct targets, missing/short SHAs, and zero/multiple base
+  reports before head measurement. These add coverage of existing script
+  behaviour; they pass on the pre-fix script too.
 - `refinery/examples/production_soak.rs`: `--consumer` and `--no-reference` are
   chosen separately.
 - `refinery/tests/corpus_runner.rs`: a benchmark workflow without its
-  same-runner gate, tight tolerance or repeats is refused.
+  same-runner gate, configured tolerance or repeats is refused.
 - Unit tests in `refinery/src/soak/reference.rs`, `refinery/src/soak/host.rs`
   and `refinery/src/bench/report.rs`: platform choice, omitted fields, what
   differs in a source corpus, unsafe file names, the origin sentence, and the
@@ -225,7 +229,7 @@ reviewers were not shown this summary file.
 - `refinery/tests/corpus_runner.rs::each_caller_invokes_the_runner_once_with_its_own_inputs`
   replaces the obsolete live-Deno 1.25× threshold with a base/head comparison.
   The stored 0.75× floor is removed from CI. Same-runner regression protection
-  is enforced with `--ci-baseline --tolerance 0.10`; the negative validator
+  is enforced with `--ci-baseline --tolerance 0.25`; the negative validator
   rejects removing the gate, increasing tolerance, or reducing repeats.
 - `refinery/tests/parity_harness.rs::oversized_and_non_regular_reference_indexes_are_refused`
   checks oversized, directory and linked indexes, with the committed index as
@@ -237,7 +241,9 @@ reviewers were not shown this summary file.
   The bounded read also refuses an index that grows beyond the limit during
   reading; deterministic concurrent growth is not staged by the fixture.
 - Read `docs/benchmarks.md`, baseline and speedup gate sections; updated the CI
-  comparison description and workflow comments.
+  comparison description and workflow comments. Also corrected the README
+  benchmark section, benchmark module rustdoc, `check_speedup` rustdoc and
+  the benchmark evidence test comment to distinguish the optional manual gate.
 
 ### Removed
 
@@ -247,8 +253,27 @@ reviewers were not shown this summary file.
 
 ### Not checked
 
-- The new CI arguments have not run on the linux/x86_64 or macOS runners. The
-  pull request's own checks will be the first run.
+- The revised 25% tolerance has not been measured on macOS in this fix run.
 - Stored and Refinery records are compared exactly only at a rate of 1. At other
   rates the two samplers choose different records, so the tests check the share,
   the file name and that every record came from the source.
+
+## PR #112 second feedback validation
+
+- Targeted `cargo test --test build_cleanup_wiring --test corpus_runner --test benchmark_evidence`
+  passed. Existing assertions remain; the workflow pin now requires 25% tolerance
+  instead of 10%, while the negative validator still rejects 50% tolerance.
+- Branch outcomes: `refinery/tests/build_cleanup_wiring.rs` covers successful
+  base/head wiring, absent and short base SHAs, and absent and multiple reports.
+  No production branches were added.
+- `docs/benchmarks.md` records noise evidence and its provenance. The prior local
+  run was historical, and the additional CI pairs are review-reported because
+  fetching CI logs returned Forbidden.
+- Formatting, workspace Clippy, ShellCheck for `bench/run.sh`, actionlint and
+  `git diff --check` passed. Markdownlint failed on generated `.git/graft/`
+  and `.git/worktrees/.../graft/` files; no lint configuration was changed.
+- The full quality gate exited 1: `scripts/test-sync-core-scripts.sh` could not
+  fetch the canonical `scripts/cargo-build-cleanup.sh` from NEAT-AI-core's
+  Develop branch. No repository workaround was added for that network failure.
+- Not checked: successful full quality gate, fresh same-code timing measurements,
+  macOS execution, and deterministic concurrent-growth index fixture.

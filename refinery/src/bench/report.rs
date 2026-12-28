@@ -180,7 +180,7 @@ impl BenchReport {
 
     /// Holds this run to a floor against the Deno sampler's figures.
     ///
-    /// This is the gate CI enforces. A stored timing is only comparable with a
+    /// This optional manual gate compares a stored timing only with a
     /// run on the same operating system and architecture.
     ///
     /// # Errors

@@ -13,7 +13,7 @@
 #                                           # fail below 0.75× the stored sampler's records/s;
 #                                           # needs a stored timing from this os and arch
 #   ./bench/run.sh --baseline docs/evidence/bench-linux-aarch64.json
-#   BENCH_BASE_SHA=<full-sha> ./bench/run.sh --ci-baseline --tolerance 0.10
+#   BENCH_BASE_SHA=<full-sha> ./bench/run.sh --ci-baseline --tolerance 0.25
 #                                           # compare base and head on this runner
 #
 # The build output is reclaimed by scripts/cargo-build-cleanup.sh when the run
