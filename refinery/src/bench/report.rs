@@ -171,6 +171,13 @@ impl BenchReport {
         (deno > 0.0).then(|| refinery / deno)
     }
 
+    /// The host of a stored timing taken on another platform, which this run's
+    /// figures cannot be compared with.
+    fn stored_elsewhere(&self) -> Option<&HostFacts> {
+        let origin = self.reference.as_ref()?.stored.as_ref()?;
+        (!origin.host.same_platform(&self.host)).then_some(&origin.host)
+    }
+
     /// Holds this run to a floor against the Deno sampler's figures.
     ///
     /// This is the gate CI enforces. A stored timing is only comparable with a
@@ -188,17 +195,11 @@ impl BenchReport {
                 "a speedup gate needs the Deno sampler's figures beside Refinery's; this run carries none",
             )
         })?;
-        if let Some(origin) = self
-            .reference
-            .as_ref()
-            .and_then(|reference| reference.stored.as_ref())
-        {
-            if !origin.host.same_platform(&self.host) {
-                return Err(BenchError::config(format!(
-                    "a speedup gate cannot judge a run on {}/{} against a timing stored from {}/{}",
-                    self.host.os, self.host.arch, origin.host.os, origin.host.arch
-                )));
-            }
+        if let Some(elsewhere) = self.stored_elsewhere() {
+            return Err(BenchError::config(format!(
+                "a speedup gate cannot judge a run on {}/{} against a timing stored from {}/{}",
+                self.host.os, self.host.arch, elsewhere.os, elsewhere.arch
+            )));
         }
         if speedup < minimum {
             return Err(BenchError::regression(format!(
@@ -261,7 +262,11 @@ impl BenchReport {
             let origin = reference.stored.as_ref()?;
             Some(origin.sentence(&reference.result.peak_rss_method))
         });
-        if let Some(speedup) = self.sample_speedup() {
+        if self.stored_elsewhere().is_some() {
+            out.push_str(
+                "No speedup is given: the Deno sampler's timing is from another platform.\n",
+            );
+        } else if let Some(speedup) = self.sample_speedup() {
             out.push_str(&format!(
                 "Refinery reads {speedup:.1}× the records a second the Deno sampler {}",
                 if stored.is_some() { "did" } else { "does" },
@@ -387,6 +392,13 @@ mod tests {
         let message = error.to_string();
         assert!(message.contains("/elsewhere"), "{message}");
         assert!(message.contains(std::env::consts::ARCH), "{message}");
+
+        let markdown = report.to_markdown();
+        assert!(
+            markdown.contains("No speedup is given: the Deno sampler's timing is from another"),
+            "{markdown}"
+        );
+        assert!(!markdown.contains("Refinery reads"), "{markdown}");
     }
 
     #[test]

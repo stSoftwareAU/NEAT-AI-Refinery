@@ -201,9 +201,10 @@ impl StoredReference {
     /// # Errors
     ///
     /// Returns [`SoakError::Io`] or [`SoakError::Json`] when the index or a
-    /// stored output cannot be read, and [`SoakError::Invariant`] when a
-    /// result's counts disagree with its size, or a stored file's size or
-    /// SHA-256 is not the recorded one.
+    /// stored output cannot be read, [`SoakError::Corpus`] when a result's
+    /// record shape is not a valid one, and [`SoakError::Invariant`] when a
+    /// result's counts disagree with its size, or [`Self::output`] refuses its
+    /// stored file.
     pub fn load(directory: impl AsRef<Path>) -> Result<Self, SoakError> {
         let directory = directory.as_ref().to_path_buf();
         let path = directory.join(INDEX_FILE);
@@ -467,7 +468,12 @@ mod tests {
         let error = reference
             .timing_for(&corpus(), 0.25, &host("linux", "x86_64"))
             .expect_err("nothing stored at that rate");
-        assert!(error.to_string().contains("rate 0.25"), "{error}");
+        assert!(
+            error.to_string().contains(
+                "no timing is stored for 2 inputs + 1 outputs, 2 shards × 400 records at rate 0.25"
+            ),
+            "{error}"
+        );
     }
 
     fn file(name: &str) -> FileDigest {
@@ -574,7 +580,7 @@ mod tests {
 
     #[test]
     fn refuses_a_record_that_omits_a_nullable_field() {
-        let result = serde_json::json!({
+        let mut result = serde_json::json!({
             "corpus": {
                 "rule": "synthetic",
                 "inputs": 2,
@@ -588,11 +594,16 @@ mod tests {
             "records_written": 392,
             "output": { "name": "sample-50.bin", "bytes": 4704, "sha256": "" },
         });
-        let error = serde_json::from_value::<StoredResult>(result)
+        let error = serde_json::from_value::<StoredResult>(result.clone())
             .expect_err("an omitted stored_as is not a null one");
-        assert!(error.to_string().contains("stored_as"), "{error}");
+        assert!(
+            error.to_string().contains("missing field `stored_as`"),
+            "{error}"
+        );
+        result["stored_as"] = serde_json::Value::Null;
+        serde_json::from_value::<StoredResult>(result).expect("an explicit null is accepted");
 
-        let timing = serde_json::json!({
+        let mut timing = serde_json::json!({
             "corpus": {
                 "rule": "synthetic",
                 "inputs": 2,
@@ -607,8 +618,13 @@ mod tests {
             "peak_rss_method": "proc-vmhwm",
             "taken_from": "a report",
         });
-        let error = serde_json::from_value::<StoredTiming>(timing)
+        let error = serde_json::from_value::<StoredTiming>(timing.clone())
             .expect_err("an omitted peak_rss_kib is not a null one");
-        assert!(error.to_string().contains("peak_rss_kib"), "{error}");
+        assert!(
+            error.to_string().contains("missing field `peak_rss_kib`"),
+            "{error}"
+        );
+        timing["peak_rss_kib"] = serde_json::Value::Null;
+        serde_json::from_value::<StoredTiming>(timing).expect("an explicit null is accepted");
     }
 }

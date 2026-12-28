@@ -62,7 +62,8 @@ default rate and shape, and many other sizes need `--no-reference`.
 
 Its timing is the last one measured, never retimed. The report uses the timing
 from its own OS and architecture when there is one, otherwise one from another
-host, and always names the host and source.
+host. It always names the host and source, and gives no speedup against a timing
+from another platform.
 
 Every measured case reports:
 
