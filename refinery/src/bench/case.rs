@@ -108,7 +108,7 @@ impl BenchCase {
 
     /// The sampling rate this case runs at, when it samples at all.
     ///
-    /// The Deno reference samples, so it can only be compared with a case that
+    /// The reference sampler samples, so it can only be compared with a case that
     /// samples at the same rate.
     #[must_use]
     pub fn sample_rate(&self) -> Option<f64> {

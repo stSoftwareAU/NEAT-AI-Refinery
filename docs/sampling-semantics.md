@@ -27,8 +27,8 @@ flowchart TD
 
 GRQ's implementation was removed after the cut-over
 ([#9](https://github.com/stSoftwareAU/NEAT-AI-Refinery/issues/9)); the Deno
-column below describes it as it stood at the pinned commit the
-[parity harness](parity-harness.md) reproduces.
+column below describes it as it stood at the pinned commit behind the
+[parity harness](parity-harness.md)'s stored results.
 
 | Behaviour | Deno (`src/train/Sampler.ts`, as ported) | Rust (`refinery/src/sample/`) |
 | --- | --- | --- |
@@ -135,11 +135,11 @@ byte for byte.
 ## Proving the parity
 
 The differences on this page are asserted, not asserted-to. The golden parity
-harness runs this sampler and the extracted GRQ reference over the same fixture
-corpora and holds both to the same invariants, then proves NEAT-AI's
-`evolveDir` consumes a Refinery-published corpus unchanged — see
-[`parity-harness.md`](parity-harness.md). Any difference beyond the ones
-recorded above fails `./parity/run.sh`.
+harness runs this sampler over fixed fixture corpora and holds its output and
+the stored results of the extracted GRQ reference to the same invariants, then
+proves NEAT-AI's `evolveDir` consumes a Refinery-published corpus unchanged —
+see [`parity-harness.md`](parity-harness.md). A difference in those invariants
+fails `./parity/run.sh`.
 
 ## Measured performance
 

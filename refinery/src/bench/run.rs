@@ -14,14 +14,16 @@ use super::{
 };
 use crate::corpus::{write_synthetic_corpus, RecordShape};
 use crate::manifest::{Manifest, ToolIdentity, MANIFEST_FILE_NAME};
-use crate::soak::{HostFacts, MeasuredCommand, RunMeasurement};
+use crate::soak::{
+    resolve_synthetic, CorpusDigest, HostFacts, MeasuredCommand, ResolvedReference, RunMeasurement,
+};
 
-/// The Deno sampler to measure beside Refinery.
+/// The retired Deno sampler's stored figures, to set beside Refinery's.
 #[derive(Debug, Clone, PartialEq)]
-pub struct DenoReference {
-    /// The `parity/` directory holding `grq_sampler.ts`.
-    pub parity_dir: PathBuf,
-    /// The rate it samples at — the rate of the Refinery case it mirrors.
+pub struct BenchReference {
+    /// The stored reference directory, `parity/golden`.
+    pub directory: PathBuf,
+    /// The rate it sampled at — the rate of the Refinery case it mirrors.
     pub rate: f64,
 }
 
@@ -42,8 +44,8 @@ pub struct BenchConfig {
     pub repeats: usize,
     /// The cases to measure, in order.
     pub cases: Vec<BenchCase>,
-    /// The Deno comparison, when this host can run it.
-    pub reference: Option<DenoReference>,
+    /// The comparison with the stored reference, when one is wanted.
+    pub reference: Option<BenchReference>,
 }
 
 /// Runs one benchmark and returns the evidence it produced.
@@ -52,7 +54,8 @@ pub struct BenchConfig {
 ///
 /// Returns [`BenchError::Config`] when the run would measure nothing or the
 /// reference has no case to mirror, [`BenchError::Measure`] when a measured
-/// process cannot be started or fails, [`BenchError::Invariant`] when a case
+/// process cannot be started or fails, or the stored reference does not answer
+/// for this corpus, [`BenchError::Invariant`] when a case or the stored result
 /// did not read the whole corpus or published bytes that disagree with its own
 /// manifest, and [`BenchError::Io`] when the workspace cannot be prepared.
 pub fn bench(config: &BenchConfig) -> Result<BenchReport, BenchError> {
@@ -67,6 +70,14 @@ pub fn bench(config: &BenchConfig) -> Result<BenchReport, BenchError> {
         ));
     }
 
+    // Resolved before the corpus is built, so inputs with nothing stored fail
+    // without doing any work.
+    let stored = config
+        .reference
+        .as_ref()
+        .map(|wanted| resolve_reference(wanted, config))
+        .transpose()?;
+
     let workspace = &config.workspace;
     let logs = workspace.join("logs");
     fs::create_dir_all(&logs).map_err(|e| BenchError::io(&logs, e))?;
@@ -80,22 +91,40 @@ pub fn bench(config: &BenchConfig) -> Result<BenchReport, BenchError> {
     )?;
     let corpus_records = (config.shards as u64) * (config.records_per_shard as u64);
 
+    if let Some((_, stored)) = &stored {
+        stored.result.check_source(&CorpusDigest::of(&source)?)?;
+        if stored.result.records_read != corpus_records {
+            return Err(BenchError::invariant(
+                "corpus coverage",
+                format!(
+                    "the stored reference read {} of the {corpus_records} records in the corpus",
+                    stored.result.records_read
+                ),
+            ));
+        }
+    }
+
     let mut cases = Vec::with_capacity(config.cases.len());
     for case in &config.cases {
         cases.push(measure_case(case, &source, &logs, config, corpus_records)?);
     }
 
-    let reference = match &config.reference {
-        Some(deno) => Some(measure_reference(
-            deno,
-            &source,
-            &logs,
-            config,
-            corpus_bytes,
-            corpus_records,
-        )?),
-        None => None,
-    };
+    let reference = stored.map(|(mirrors, stored)| Reference {
+        mirrors,
+        result: CaseResult {
+            label: "typescript".to_string(),
+            transform: format!("Sampler.ts --rate {}", stored.result.rate),
+            repeats: stored.timing.repeats,
+            elapsed_ms: stored.timing.elapsed_ms,
+            peak_rss_kib: stored.timing.peak_rss_kib,
+            peak_rss_method: stored.timing.peak_rss_method,
+            input_bytes: stored.result.source.files.iter().map(|f| f.bytes).sum(),
+            output_bytes: stored.result.output.bytes,
+            records_read: stored.result.records_read,
+            records_written: stored.result.records_written,
+        },
+        stored: Some(stored.origin),
+    });
 
     Ok(BenchReport {
         tool: ToolIdentity::current(),
@@ -234,135 +263,30 @@ fn transform_args(
     Ok(args)
 }
 
-/// Measures the Deno sampler over the same corpus, `repeats` times.
-///
-/// The reference publishes no manifest, so its output size is measured off the
-/// directory it published and its counts are read from the JSON summary it
-/// prints — the same summary the parity harness reads.
-fn measure_reference(
-    deno: &DenoReference,
-    source: &Path,
-    logs: &Path,
+/// The stored figures for this benchmark's corpus, with the label of the case
+/// they are compared with.
+fn resolve_reference(
+    wanted: &BenchReference,
     config: &BenchConfig,
-    corpus_bytes: u64,
-    corpus_records: u64,
-) -> Result<Reference, BenchError> {
+) -> Result<(String, ResolvedReference), BenchError> {
     let mirrors = config
         .cases
         .iter()
-        .find(|case| case.sample_rate().is_some_and(|rate| rate == deno.rate))
+        .find(|case| case.sample_rate().is_some_and(|rate| rate == wanted.rate))
         .ok_or_else(|| {
             BenchError::config(format!(
-                "the Deno reference samples at {}, and no case in this benchmark samples at that rate",
-                deno.rate
+                "the stored reference is wanted at rate {}, and no case in this benchmark samples at that rate",
+                wanted.rate
             ))
         })?;
-
-    let output = config.workspace.join("out-typescript");
-    let mut fastest: Option<RunMeasurement> = None;
-    let mut peak_rss_kib: Option<u64> = None;
-    let mut peak_rss_method = String::new();
-    let mut summary = serde_json::Value::Null;
-    for repeat in 1..=config.repeats {
-        let command = MeasuredCommand::new(format!("typescript-{repeat}"), "deno", logs)
-            .current_dir(&deno.parity_dir)
-            .args(["run", "--allow-read", "--allow-write", "grq_sampler.ts"])
-            .arg("--source")
-            .arg(source)
-            .arg("--output")
-            .arg(&output)
-            .args(["--inputs", &config.shape.inputs().to_string()])
-            .args(["--outputs", &config.shape.outputs().to_string()])
-            .args(["--rate", &deno.rate.to_string()]);
-        let measurement = command.measure()?;
-        summary = last_json_line(&command.stdout_path())?;
-        peak_rss_kib = match (peak_rss_kib, measurement.peak_rss_kib) {
-            (Some(seen), Some(sample)) => Some(seen.max(sample)),
-            (seen, sample) => seen.or(sample),
-        };
-        peak_rss_method.clone_from(&measurement.peak_rss_method);
-        if fastest
-            .as_ref()
-            .is_none_or(|best| measurement.elapsed_ms < best.elapsed_ms)
-        {
-            fastest = Some(measurement);
-        }
-    }
-    let fastest = fastest
-        .ok_or_else(|| BenchError::invariant("repeats", "the reference was not measured at all"))?;
-
-    let records_read = counted(&summary, "recordsRead")?;
-    let records_written = counted(&summary, "recordsWritten")?;
-    if records_read != corpus_records {
-        return Err(BenchError::invariant(
-            "corpus coverage",
-            format!("the Deno sampler read {records_read} of the {corpus_records} records"),
-        ));
-    }
-
-    Ok(Reference {
-        mirrors: mirrors.label.clone(),
-        result: CaseResult {
-            label: "typescript".to_string(),
-            transform: format!("Sampler.ts --rate {}", deno.rate),
-            repeats: config.repeats,
-            elapsed_ms: fastest.elapsed_ms,
-            peak_rss_kib,
-            peak_rss_method,
-            input_bytes: corpus_bytes,
-            output_bytes: published_bytes(&output)?,
-            records_read,
-            records_written,
-        },
-    })
-}
-
-/// The bytes the Deno sampler published, summed over the corpus files it wrote.
-fn published_bytes(directory: &Path) -> Result<u64, BenchError> {
-    let mut total = 0_u64;
-    for entry in fs::read_dir(directory).map_err(|e| BenchError::io(directory, e))? {
-        let entry = entry.map_err(|e| BenchError::io(directory, e))?;
-        let path = entry.path();
-        if path.extension().and_then(|ext| ext.to_str()) == Some("bin") {
-            total += entry
-                .metadata()
-                .map_err(|e| BenchError::io(&path, e))?
-                .len();
-        }
-    }
-    if total == 0 {
-        return Err(BenchError::invariant(
-            "reference output",
-            format!("{} holds no published corpus", directory.display()),
-        ));
-    }
-    Ok(total)
-}
-
-/// One count off the harness summary, refused rather than defaulted when absent.
-fn counted(summary: &serde_json::Value, key: &str) -> Result<u64, BenchError> {
-    summary
-        .get(key)
-        .and_then(serde_json::Value::as_u64)
-        .ok_or_else(|| {
-            BenchError::invariant(
-                "reference summary",
-                format!("the Deno sampler did not report {key}: {summary}"),
-            )
-        })
-}
-
-/// The last JSON object the harness printed on standard output.
-fn last_json_line(path: &Path) -> Result<serde_json::Value, BenchError> {
-    let captured = fs::read_to_string(path).map_err(|e| BenchError::io(path, e))?;
-    let line = captured.lines().rev().find(|line| !line.trim().is_empty());
-    match line {
-        Some(line) => Ok(serde_json::from_str(line)?),
-        None => Err(BenchError::invariant(
-            "reference summary",
-            format!("{} reported nothing on standard output", path.display()),
-        )),
-    }
+    let stored = resolve_synthetic(
+        &wanted.directory,
+        config.shape,
+        config.shards,
+        config.records_per_shard,
+        wanted.rate,
+    )?;
+    Ok((mirrors.label.clone(), stored))
 }
 
 #[cfg(test)]
@@ -461,30 +385,5 @@ mod tests {
         assert_eq!(parsed.stages.len(), 2);
 
         fs::remove_dir_all(&config.workspace).expect("clean up");
-    }
-
-    #[test]
-    fn a_summary_missing_its_counts_fails_loud() {
-        let summary = serde_json::json!({ "recordsRead": 10 });
-
-        assert_eq!(counted(&summary, "recordsRead").expect("present"), 10);
-        let error =
-            counted(&summary, "recordsWritten").expect_err("an absent count is not a zero count");
-        assert!(matches!(error, BenchError::Invariant { .. }), "{error:?}");
-    }
-
-    #[test]
-    fn an_empty_reference_directory_is_not_a_zero_byte_success() {
-        let directory = std::env::temp_dir().join(format!(
-            "refinery-bench-empty-output-{}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&directory).expect("create the directory");
-
-        let error =
-            published_bytes(&directory).expect_err("a sampler that published nothing has failed");
-
-        assert!(matches!(error, BenchError::Invariant { .. }), "{error:?}");
-        fs::remove_dir_all(&directory).expect("clean up");
     }
 }

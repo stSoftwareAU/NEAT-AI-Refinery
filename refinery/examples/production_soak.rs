@@ -1,7 +1,7 @@
 //! Captures the production-soak evidence the GRQ cut-over is gated on.
 //!
 //! ```bash
-//! ./soak/run.sh                       # the whole gate, including the Deno comparison
+//! ./soak/run.sh                       # the whole gate, including the comparison with the retired Deno sampler
 //! cargo run --release --example production_soak -- --help
 //! ```
 //!
@@ -18,7 +18,7 @@ use std::process::ExitCode;
 
 use neat_ai_refinery::corpus::RecordShape;
 use neat_ai_refinery::sample::SampleRate;
-use neat_ai_refinery::soak::{soak, DenoReference, SoakConfig};
+use neat_ai_refinery::soak::{soak, SoakConfig};
 
 /// The environment variable GRQ resolves the binary with, reused here so a
 /// soak measures the same build the fleet would run.
@@ -53,6 +53,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         rate: SampleRate::new(options.rate)?,
         rounds: options.rounds,
         reference: options.reference(),
+        consumer: options.consumer(),
     };
 
     println!(
@@ -102,10 +103,11 @@ production_soak — capture Refinery soak evidence for the GRQ cut-over
   --outputs N      output values per record (default 1)
   --binary PATH    the neat_ai_refinery binary to soak
                    (default $NEAT_AI_REFINERY_BINARY_PATH, else target/release/neat_ai_refinery)
-  --parity DIR     the parity/ directory holding the Deno reference sampler
+  --parity DIR     the parity/ directory: golden/ holds the stored results of the
+                   retired Deno sampler, beside evolve_dir.ts
   --evidence DIR   where the report is written (default docs/evidence)
   --name STEM      file stem for the report (default soak-<os>-<arch>)
-  --no-reference   skip the Deno comparison
+  --no-reference   skip the comparison with the stored results
   --consumer       also run evolve_dir.ts over the published corpus (needs jsr.io)
   --help";
 
@@ -174,15 +176,14 @@ impl Options {
         Ok(())
     }
 
-    /// The Deno half of the soak, unless it was switched off.
-    fn reference(&self) -> Option<DenoReference> {
-        if self.no_reference {
-            return None;
-        }
-        Some(DenoReference {
-            parity_dir: self.parity.clone(),
-            check_consumer: self.consumer,
-        })
+    /// The stored results to compare with, unless switched off.
+    fn reference(&self) -> Option<PathBuf> {
+        (!self.no_reference).then(|| self.parity.join("golden"))
+    }
+
+    /// Where `evolve_dir.ts` lives, when the consumer check was asked for.
+    fn consumer(&self) -> Option<PathBuf> {
+        self.consumer.then(|| self.parity.clone())
     }
 }
 

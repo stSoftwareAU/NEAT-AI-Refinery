@@ -13,9 +13,9 @@
 //!    checksum, read back off the published `manifest.json`;
 //! 3. digest the source corpus before and after, so a run that wrote to the
 //!    source cannot pass;
-//! 4. measure the Deno sampler over the same corpus, for a throughput and
-//!    peak-RSS comparison, and optionally re-check NEAT-AI's `evolveDir`
-//!    consumes what Refinery published;
+//! 4. set the [stored result](StoredReference) of the retired Deno sampler
+//!    beside them, for a throughput and peak-RSS comparison, and optionally
+//!    re-check NEAT-AI's `evolveDir` consumes what Refinery published;
 //! 5. force a run to fail and prove the previously published corpus is
 //!    untouched and no staging directory was left behind.
 //!
@@ -38,6 +38,7 @@
 //!     rate: SampleRate::new(0.05)?,
 //!     rounds: 3,
 //!     reference: None,
+//!     consumer: None,
 //! })?;
 //! println!("{}", report.to_markdown());
 //! # Ok::<(), Box<dyn std::error::Error>>(())
@@ -50,6 +51,7 @@ mod digest;
 mod error;
 mod host;
 mod measure;
+mod reference;
 mod report;
 mod run;
 mod verify;
@@ -58,6 +60,10 @@ pub use digest::{CorpusDigest, FileDigest};
 pub use error::SoakError;
 pub use host::HostFacts;
 pub use measure::{MeasuredCommand, RunMeasurement};
+pub(crate) use reference::{resolve_synthetic, ResolvedReference};
+pub use reference::{
+    CorpusRule, StoredCorpus, StoredOrigin, StoredReference, StoredResult, StoredTiming,
+};
 pub use report::{AtomicPublicationEvidence, ConsumerCheck, CorpusFacts, SoakReport, SoakRound};
-pub use run::{soak, DenoReference, SoakConfig};
+pub use run::{soak, SoakConfig};
 pub use verify::PublishedCorpus;

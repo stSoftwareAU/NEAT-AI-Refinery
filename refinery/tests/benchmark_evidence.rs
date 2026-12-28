@@ -9,21 +9,22 @@
 //! Every assertion below calls the real API — nothing here inspects source
 //! text.
 //!
-//! The Deno comparison needs `deno` on `PATH`. Without it the one test that
-//! uses it prints a skip notice and passes, matching `soak_evidence.rs`.
+//! The comparison is with the stored results of the retired Deno sampler in
+//! `parity/golden`, so nothing here needs Deno.
 
 // The shared helpers serve several test binaries; not every one uses all of them.
 #[allow(dead_code)]
 mod common;
 
+use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
-use common::TempDir;
+use common::{edited_reference, repository, TempDir, SYNTHETIC_STORED_AS};
 use neat_ai_refinery::bench::{
-    bench, BenchCase, BenchConfig, BenchError, BenchReport, Comparison, DenoReference,
+    bench, BenchCase, BenchConfig, BenchError, BenchReference, BenchReport, Comparison,
 };
 use neat_ai_refinery::corpus::RecordShape;
+use neat_ai_refinery::soak::SoakError;
 
 /// The binary under test, built by `cargo test`.
 const BINARY: &str = env!("CARGO_BIN_EXE_neat_ai_refinery");
@@ -44,28 +45,16 @@ fn shape() -> RecordShape {
     RecordShape::new(INPUTS, OUTPUTS).expect("valid shape")
 }
 
-/// The `parity/` directory holding the Deno reference sampler.
-fn parity_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("the crate sits inside the workspace")
-        .join("parity")
-}
-
-/// Is `deno` runnable? A missing `deno` skips, exactly as the soak harness.
-fn deno_available(test: &str) -> bool {
-    let found = Command::new("deno")
-        .arg("--version")
-        .output()
-        .is_ok_and(|output| output.status.success());
-    if !found {
-        eprintln!("SKIPPED {test}: `deno` is not on PATH — install Deno to compare the samplers");
-    }
-    found
+/// The stored reference in `directory`, sampled at the tests' rate.
+fn stored_in(directory: &Path) -> Option<BenchReference> {
+    Some(BenchReference {
+        directory: directory.to_path_buf(),
+        rate: RATE,
+    })
 }
 
 /// The benchmark configuration the tests measure.
-fn config(workspace: &Path, reference: Option<DenoReference>) -> BenchConfig {
+fn config(workspace: &Path, reference: Option<BenchReference>) -> BenchConfig {
     BenchConfig {
         workspace: workspace.to_path_buf(),
         binary: PathBuf::from(BINARY),
@@ -327,50 +316,150 @@ fn the_speedup_gate_needs_a_reference_to_gate_on() {
 }
 
 #[test]
-fn compares_refinery_against_the_deno_sampler_and_gates_on_it() {
-    if !deno_available("compares_refinery_against_the_deno_sampler_and_gates_on_it") {
-        return;
-    }
+fn compares_refinery_against_the_stored_reference_and_gates_on_it() {
     let temp = TempDir::new("bench-reference");
-    let reference = DenoReference {
-        parity_dir: parity_dir(),
-        rate: RATE,
-    };
+    let golden = repository("parity/golden");
 
-    let report = bench(&config(temp.path(), Some(reference))).expect("run the benchmark");
+    let report = bench(&config(temp.path(), stored_in(&golden))).expect("run the benchmark");
 
-    let deno = report
+    let reference = report
         .reference
         .as_ref()
-        .expect("the Deno sampler was measured");
-    assert_eq!(deno.mirrors, "sample");
-    assert!(deno.result.elapsed_ms > 0, "the Deno run was not timed");
-    assert_eq!(
-        deno.result.records_read, CORPUS_RECORDS,
-        "the reference must read the same corpus"
-    );
-    assert!(
-        deno.result.output_bytes > 0,
-        "the reference published nothing"
-    );
+        .expect("the stored sampler was reported");
+    assert_eq!(reference.mirrors, "sample");
+    assert_eq!(reference.result.elapsed_ms, 17);
+    assert_eq!(reference.result.records_read, 800);
+    assert_eq!(reference.result.records_written, 392);
+    assert_eq!(reference.result.output_bytes, 4704);
+    let origin = reference
+        .stored
+        .clone()
+        .expect("the figures are stored ones");
 
-    let speedup = report
-        .sample_speedup()
-        .expect("both samplers were measured");
+    let speedup = report.sample_speedup().expect("both are reported");
     assert!(speedup > 0.0, "the speedup was reported as {speedup}");
-    assert!(
-        report.to_markdown().contains("typescript"),
-        "the evidence must carry the comparison: {}",
-        report.to_markdown()
-    );
+    let markdown = report.to_markdown();
+    assert!(markdown.contains("| typescript |"), "{markdown}");
+    assert!(markdown.contains(&origin.sentence()), "{markdown}");
 
-    // The gate is the one CI enforces: a floor it must clear, not a claim.
-    let unreachable = speedup * 100.0;
-    let error = report
-        .check_speedup(unreachable)
+    // The gate is the one CI enforces: a floor it must clear, not a claim. It
+    // is judged on the platform the timing was stored from, whatever this is.
+    let mut there = report.clone();
+    there.host = origin.host.clone();
+    let error = there
+        .check_speedup(speedup * 100.0)
         .expect_err("a gate above the measured speedup must fail loud");
     assert!(matches!(error, BenchError::Regression { .. }), "{error:?}");
-    report
+    there
         .check_speedup(speedup / 2.0)
         .expect("a gate below the measured speedup passes");
+
+    there.host.os = "another-os".to_string();
+    let error = there
+        .check_speedup(speedup / 2.0)
+        .expect_err("another platform's timing cannot be gated against");
+    assert!(matches!(error, BenchError::Config { .. }), "{error:?}");
+}
+
+#[test]
+fn refuses_a_stored_reference_read_from_another_corpus() {
+    let temp = TempDir::new("bench-reference-source");
+    let golden = edited_reference(
+        &temp.path().join("golden"),
+        Some(SYNTHETIC_STORED_AS),
+        |record| {
+            record["source"]["files"][0]["sha256"] = serde_json::json!("0".repeat(64));
+        },
+    );
+
+    let error = bench(&config(temp.path(), stored_in(&golden)))
+        .expect_err("a result of another corpus is not a comparison");
+
+    match error {
+        BenchError::Measure {
+            source: SoakError::Invariant { detail, .. },
+        } => assert!(
+            detail.contains("source corpus") && detail.contains("shard-000.bin"),
+            "{detail}"
+        ),
+        other => panic!("expected the source to be refused, got {other:?}"),
+    }
+}
+
+#[test]
+fn refuses_a_stored_reference_that_read_another_record_count() {
+    let temp = TempDir::new("bench-reference-count");
+    let golden = edited_reference(
+        &temp.path().join("golden"),
+        Some(SYNTHETIC_STORED_AS),
+        |record| {
+            record["records_read"] = serde_json::json!(799);
+        },
+    );
+
+    let error = bench(&config(temp.path(), stored_in(&golden)))
+        .expect_err("a reference that did not read the whole corpus is not comparable");
+
+    match error {
+        BenchError::Invariant { check, detail } => {
+            assert_eq!(check, "corpus coverage");
+            assert!(detail.contains("799 of the 800"), "{detail}");
+        }
+        other => panic!("expected the count to be refused, got {other:?}"),
+    }
+}
+
+#[test]
+fn refuses_inputs_with_no_stored_result_before_building_a_corpus() {
+    let temp = TempDir::new("bench-reference-unstored");
+    let mut unstored = config(temp.path(), stored_in(&repository("parity/golden")));
+    unstored.records_per_shard = 401;
+
+    let error = bench(&unstored).expect_err("nothing is stored for this corpus");
+
+    let message = error.to_string();
+    assert!(
+        message.contains("no result is stored for 2 inputs + 1 outputs, 2 shards × 401 records"),
+        "{message}"
+    );
+    assert!(message.contains("--no-reference"), "{message}");
+    assert!(!temp.path().join("trainData-binary").exists());
+}
+
+#[test]
+fn refuses_a_reference_rate_no_case_samples_at() {
+    let temp = TempDir::new("bench-reference-rate");
+    let reference = BenchReference {
+        directory: repository("parity/golden"),
+        rate: 0.25,
+    };
+
+    let error = bench(&config(temp.path(), Some(reference)))
+        .expect_err("a rate no case samples at has nothing to mirror");
+
+    assert!(matches!(error, BenchError::Config { .. }), "{error:?}");
+    let message = error.to_string();
+    assert!(
+        message.contains(
+            "the stored reference is wanted at rate 0.25, and no case in this benchmark \
+             samples at that rate"
+        ),
+        "{message}"
+    );
+}
+
+#[test]
+fn committed_evidence_that_measured_its_reference_still_loads() {
+    let path = repository("docs/evidence/bench-linux-aarch64.json");
+    let committed: BenchReport =
+        serde_json::from_slice(&fs::read(path).expect("read the committed report"))
+            .expect("the committed report still loads");
+
+    let reference = committed.reference.as_ref().expect("it has a reference");
+    assert!(reference.stored.is_none(), "it was measured in that run");
+    let markdown = committed.to_markdown();
+    assert!(!markdown.contains("stored result"), "{markdown}");
+    assert!(Comparison::of(&committed, &committed, 0.25)
+        .expect("comparable with itself")
+        .is_clean());
 }

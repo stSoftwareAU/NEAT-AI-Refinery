@@ -339,7 +339,9 @@ by hand:
 A soak runs the release binary repeatedly, re-verifies every published corpus
 against its own manifest, digests the source corpus before and after to prove
 it was never written to, forces a run to fail and checks the live corpus
-survived it byte for byte, and measures both implementations the same way:
+survived it byte for byte, and reports throughput and peak RSS beside the
+stored figures of the retired Deno sampler. Only `--consumer` needs Deno. The
+last figures measured with both samplers running:
 
 | Sampler | Elapsed | Records/s | Peak RSS |
 | --- | --- | --- | --- |
@@ -354,9 +356,10 @@ roll the cut-over back are in
 
 ### Proving it against GRQ
 
-The port is held to GRQ's sampler by a golden parity harness — Refinery and
-the extracted `Sampler.ts` reference run over the same fixture corpora, and
-both must satisfy the same invariants:
+The port is held to GRQ's sampler by a golden parity harness. The retired port
+of `Sampler.ts` no longer runs; what it published over fixed fixture corpora is
+stored in [`parity/golden/`](parity/golden), and Refinery's output over the same
+corpora must satisfy the same invariants:
 
 ```bash
 ./parity/run.sh
@@ -365,9 +368,8 @@ both must satisfy the same invariants:
 ```mermaid
 flowchart LR
     F[fixed corpus] --> R[refinery sampler]
-    F --> G[golden GRQ reference]
-    R --> I{same invariants?}
-    G --> I
+    G[stored results of the<br/>old sampler] --> I{same invariants?}
+    R --> I
     R --> E[NEAT-AI evolveDir<br/>consumes the published corpus]
 ```
 
@@ -375,25 +377,26 @@ Whole fixed-width records only, every record traced back to the source, the
 requested share kept, the order randomised, the same published file name, the
 source untouched, the live corpus replaced whole — and NEAT-AI's `evolveDir`
 opening a Refinery-published corpus unchanged. Byte-for-byte equality is not
-the target: GRQ draws from `Math.random()` with no seam to seed it.
+the target: the two samplers draw from different random generators.
 
-The harness, the invariant-to-test map and the GRQ commit the reference was
-extracted from are documented in
-[`docs/parity-harness.md`](docs/parity-harness.md). It needs Deno; a plain
-`cargo test` skips those tests with a notice when Deno is absent, and
+The harness, the invariant-to-test map and where the stored results came from
+are documented in [`docs/parity-harness.md`](docs/parity-harness.md). The
+comparisons run under a plain `cargo test` without Deno. Only the `evolveDir`
+tests need it: they skip with a notice when it is absent, and
 `.github/workflows/parity.yml` is the gate that enforces them.
 
 ### Measuring it
 
 ```bash
-./bench/run.sh                     # every transform, plus the Deno sampler for comparison
+./bench/run.sh                     # every transform, compared with the old sampler's stored results
 cargo run --release --example sample_throughput -- [shards] [records-per-shard] [rate]
 ```
 
 The benchmark harness builds one synthetic corpus at the production shape and
 measures each transform through the release binary, reporting wall-clock, input
-GiB/s, records/s, peak RSS and published size. At 160 000 records of 10 048
-bytes, rate 0.05:
+GiB/s, records/s, peak RSS and published size. It needs no Deno. The last
+figures measured with both samplers running, at 160 000 records of 10 048 bytes,
+rate 0.05:
 
 | Case | Wall-clock | Input GiB/s | Records/s | Peak RSS | Output |
 | --- | --- | --- | --- | --- | --- |
@@ -403,10 +406,11 @@ bytes, rate 0.05:
 | Deno `Sampler.ts` | 576 ms | 2.60 | 277 778 | 170 876 KiB | 77.6 MiB |
 
 A run can be held to a committed baseline (`--baseline`, same corpus and host)
-or to the Deno sampler measured beside it (`--min-speedup`); both fail the run
-rather than warn. `.github/workflows/benchmark.yml` enforces the second on
-macOS and Linux for every pull request and publishes the numbers to the job
-summary. The method, the gates and what the numbers are *not* are in
+or to a multiple of the old sampler's stored throughput on the same OS and
+architecture (`--min-speedup`); both fail the run rather than warn.
+`.github/workflows/benchmark.yml` enforces the second on macOS and Linux for
+every pull request and publishes the numbers to the job summary. The method, the
+gates and what the numbers are *not* are in
 [`docs/benchmarks.md`](docs/benchmarks.md).
 
 `sample_throughput` remains the one-line sampler probe for a quick local
@@ -764,19 +768,21 @@ invocation rather than assumed. `scripts/test-cargo-build-cleanup.sh` covers
 the scratch lifecycle; `shell-checks` and `quality.sh` run it beside
 `scripts/test-runlib.sh`.
 
-The parity harness is separate because it needs Deno:
+The parity gate is separate because its `evolveDir` check needs Deno (the
+sampler comparisons also run under `cargo test`):
 
 ```bash
 ./parity/run.sh
 ```
 
-So is the production soak, which needs Deno and the release binary:
+So is the production soak, which needs the release binary, and Deno only with
+`--consumer`:
 
 ```bash
 ./soak/run.sh
 ```
 
-So is the benchmark, which needs the same two:
+So is the benchmark, which needs the release binary and no Deno:
 
 ```bash
 ./bench/run.sh

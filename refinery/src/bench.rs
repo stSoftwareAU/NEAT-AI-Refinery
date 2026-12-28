@@ -10,11 +10,10 @@
 //! - published output size, read back off the corpus that was written;
 //! - the sample rate or pipeline each case ran, and the host it ran on.
 //!
-//! The Deno sampler GRQ shipped is measured over the same corpus by the same
-//! code — [`crate::soak::MeasuredCommand`], so the soak and the benchmark
-//! time and sample memory identically — and the comparison is a ratio taken
-//! within a single run on a single host, which is the only form of it that
-//! survives being read on somebody else's hardware.
+//! Beside them a run can set the last measured numbers of the retired Deno
+//! sampler GRQ shipped, [stored](crate::soak::StoredReference) rather than run
+//! again. They are only accepted for the corpus they were read from, and the
+//! report states where and on what host the timing was taken.
 //!
 //! ```no_run
 //! use std::path::PathBuf;
@@ -42,10 +41,10 @@
 //! 1. [`Comparison`] holds a run against a committed baseline report from the
 //!    same corpus — the repeatable manual benchmark, run on one host against
 //!    its own previous numbers.
-//! 2. [`BenchReport::check_speedup`] holds Refinery against the Deno sampler
-//!    measured beside it in the same run — the gate CI enforces, because a
-//!    ratio measured on the runner it is judged on does not care how loaded
-//!    that runner was.
+//! 2. [`BenchReport::check_speedup`] holds this run's throughput to a floor
+//!    against the retired Deno sampler's stored timing for the same platform —
+//!    the gate CI enforces. A stored timing from another operating system or
+//!    architecture is refused rather than judged.
 //!
 //! Both fail loud. A regression is an error, never a line inside a report that
 //! otherwise reads as a pass.
@@ -65,4 +64,4 @@ pub use baseline::{CaseDelta, Comparison};
 pub use case::{BenchCase, BenchTransform};
 pub use error::BenchError;
 pub use report::{BenchReport, CaseResult, CorpusFacts, Reference};
-pub use run::{bench, BenchConfig, DenoReference};
+pub use run::{bench, BenchConfig, BenchReference};

@@ -37,7 +37,7 @@ Most important:
 
 The crate is `#![forbid(unsafe_code)]`. Lower priority: the bench and soak
 harnesses (`refinery/src/bench/`, `refinery/src/soak/`, `refinery/examples/`,
-`bench/`, `soak/`) and the Deno parity harness under `parity/`.
+`bench/`, `soak/`) and the parity harness files under `parity/`.
 
 ## How to exercise it
 

@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use super::BenchError;
 use crate::manifest::{RecordGeometry, ToolIdentity};
-use crate::soak::HostFacts;
+use crate::soak::{HostFacts, StoredOrigin};
 
 /// Bytes in a gibibyte — the unit the issue asks input throughput in.
 const BYTES_PER_GIB: f64 = 1024.0 * 1024.0 * 1024.0;
@@ -113,13 +113,16 @@ impl CaseResult {
     }
 }
 
-/// The Deno sampler measured beside Refinery, over the same corpus.
+/// The Deno sampler's figures over the same corpus, set beside Refinery's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reference {
     /// The label of the Refinery case it mirrors.
     pub mirrors: String,
-    /// What it cost, measured exactly as the Refinery cases were.
+    /// What it cost and published.
     pub result: CaseResult,
+    /// Where `result` was stored from. Absent in older evidence, where it was
+    /// measured in the run that reports it.
+    pub stored: Option<StoredOrigin>,
 }
 
 /// Everything one benchmark run observed.
@@ -137,7 +140,7 @@ pub struct BenchReport {
     pub repeats: usize,
     /// Each measured case, in the order the suite ran them.
     pub cases: Vec<CaseResult>,
-    /// The Deno sampler over the same corpus, when it was measured.
+    /// The Deno sampler over the same corpus, when compared.
     pub reference: Option<Reference>,
 }
 
@@ -149,7 +152,7 @@ impl BenchReport {
     }
 
     /// How many times the records a second Refinery sampled at exceed the Deno
-    /// sampler's, when both were measured in this run.
+    /// sampler's, when this report carries a reference.
     #[must_use]
     pub fn sample_speedup(&self) -> Option<f64> {
         let reference = self.reference.as_ref()?;
@@ -168,24 +171,35 @@ impl BenchReport {
         (deno > 0.0).then(|| refinery / deno)
     }
 
-    /// Holds this run to a floor against the Deno sampler measured beside it.
+    /// Holds this run to a floor against the Deno sampler's figures.
     ///
-    /// This is the gate CI enforces: both samplers ran on the same runner in
-    /// the same job, so their ratio survives a noisy host in a way an absolute
-    /// throughput never does.
+    /// This is the gate CI enforces. A stored timing is only comparable with a
+    /// run on the same operating system and architecture.
     ///
     /// # Errors
     ///
-    /// Returns [`BenchError::Config`] when this run measured no reference to
-    /// gate against — a gate with nothing to compare cannot pass — and
-    /// [`BenchError::Regression`] when the measured speedup is below
-    /// `minimum`.
+    /// Returns [`BenchError::Config`] when this run carries no reference to
+    /// gate against — a gate with nothing to compare cannot pass — or its
+    /// stored timing is from another platform, and
+    /// [`BenchError::Regression`] when the speedup is below `minimum`.
     pub fn check_speedup(&self, minimum: f64) -> Result<f64, BenchError> {
         let speedup = self.sample_speedup().ok_or_else(|| {
             BenchError::config(
-                "a speedup gate needs the Deno sampler measured beside Refinery; this run measured none",
+                "a speedup gate needs the Deno sampler's figures beside Refinery's; this run carries none",
             )
         })?;
+        if let Some(origin) = self
+            .reference
+            .as_ref()
+            .and_then(|reference| reference.stored.as_ref())
+        {
+            if (&origin.host.os, &origin.host.arch) != (&self.host.os, &self.host.arch) {
+                return Err(BenchError::config(format!(
+                    "a speedup gate cannot judge a run on {}/{} against a timing stored from {}/{}",
+                    self.host.os, self.host.arch, origin.host.os, origin.host.arch
+                )));
+            }
+        }
         if speedup < minimum {
             return Err(BenchError::regression(format!(
                 "Refinery sampled at {speedup:.2}× the Deno sampler, below the {minimum:.2}× gate"
@@ -243,14 +257,22 @@ impl BenchReport {
         }
         out.push('\n');
 
+        let origin = self
+            .reference
+            .as_ref()
+            .and_then(|reference| reference.stored.as_ref());
         if let Some(speedup) = self.sample_speedup() {
             out.push_str(&format!(
-                "Refinery reads {speedup:.1}× the records a second the Deno sampler does",
+                "Refinery reads {speedup:.1}× the records a second the Deno sampler {}",
+                if origin.is_some() { "did" } else { "does" },
             ));
             match self.peak_rss_share() {
                 Some(share) => out.push_str(&format!(", at {share:.2}× its peak RSS.\n")),
                 None => out.push_str(".\n"),
             }
+        }
+        if let Some(origin) = origin {
+            out.push_str(&format!("\n{}\n", origin.sentence()));
         }
         out.push_str(&format!(
             "\nPeak RSS is sampled — method `{}`.\n",
@@ -305,7 +327,47 @@ mod tests {
         Reference {
             mirrors: "sample".to_string(),
             result,
+            stored: None,
         }
+    }
+
+    /// A stored reference timed on this host's platform.
+    fn stored(elapsed_ms: u64) -> Reference {
+        Reference {
+            stored: Some(StoredOrigin {
+                script: "parity/grq_sampler.ts".to_string(),
+                commit: "abc123".to_string(),
+                host: HostFacts::detect(),
+                taken_from: "a report".to_string(),
+            }),
+            ..deno(elapsed_ms, None)
+        }
+    }
+
+    #[test]
+    fn the_gate_judges_a_stored_timing_of_this_platform() {
+        let report = report(Some(stored(4_000)));
+
+        let error = report
+            .check_speedup(8.0)
+            .expect_err("a 4× run must not clear an 8× gate");
+        assert!(matches!(error, BenchError::Regression { .. }), "{error:?}");
+        assert!((report.check_speedup(2.0).expect("clears a 2× gate") - 4.0).abs() < 1e-9);
+        assert!(report.to_markdown().contains("`abc123`"));
+    }
+
+    #[test]
+    fn the_gate_refuses_a_timing_stored_from_another_platform() {
+        let mut report = report(Some(stored(4_000)));
+        report.host.arch = "elsewhere".to_string();
+
+        let error = report
+            .check_speedup(2.0)
+            .expect_err("another platform's timing cannot be gated against");
+        assert!(matches!(error, BenchError::Config { .. }), "{error:?}");
+        let message = error.to_string();
+        assert!(message.contains("/elsewhere"), "{message}");
+        assert!(message.contains(std::env::consts::ARCH), "{message}");
     }
 
     #[test]

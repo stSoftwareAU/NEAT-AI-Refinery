@@ -214,8 +214,7 @@ impl Fixture {
 
     /// The arguments of every logged `deno` invocation, one string each.
     fn deno_invocations(&self) -> Vec<String> {
-        let text =
-            fs::read_to_string(self.root.join("deno-invocations.log")).unwrap_or_default();
+        let text = fs::read_to_string(self.root.join("deno-invocations.log")).unwrap_or_default();
         text.lines().map(str::to_owned).collect()
     }
 

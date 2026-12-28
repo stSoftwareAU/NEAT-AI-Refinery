@@ -9,6 +9,8 @@
 //! the assertions decode them explicitly rather than depending on the host's
 //! byte order.
 
+// The shared helpers serve several test binaries; not every one uses all of them.
+#[allow(dead_code)]
 mod common;
 
 use common::{encode, TempDir};

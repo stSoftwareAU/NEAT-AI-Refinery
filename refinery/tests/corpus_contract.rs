@@ -4,6 +4,8 @@
 //! record for record, a partial trailing record is fatal, and opening plus
 //! reading a source leaves the bytes on disk untouched.
 
+// The shared helpers serve several test binaries; not every one uses all of them.
+#[allow(dead_code)]
 mod common;
 
 use common::{encode, TempDir};

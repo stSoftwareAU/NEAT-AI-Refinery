@@ -1,7 +1,7 @@
 //! Timing and peak-memory measurement of one sampler run.
 //!
-//! Both implementations are measured by the *same* code, as child processes,
-//! so the throughput and peak-RSS numbers in a report can be compared. Peak
+//! Every run is measured by the *same* code, as a child process, so the
+//! throughput and peak-RSS numbers in a report can be compared. Peak
 //! memory is sampled rather than instrumented: on Linux the kernel's own
 //! high-water mark (`VmHWM`) is read, and elsewhere `ps` is polled and the
 //! largest sample kept. The method used is recorded beside the number so a
@@ -31,7 +31,8 @@ const STDERR_LIMIT: usize = 4096;
 /// What one measured run cost.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RunMeasurement {
-    /// The label the run was measured under — `refinery-1`, `typescript`.
+    /// The label the run was measured under — `refinery-1`, say. The stored
+    /// reference row is labelled `typescript`.
     pub label: String,
     /// Wall-clock duration of the process, in milliseconds.
     pub elapsed_ms: u64,

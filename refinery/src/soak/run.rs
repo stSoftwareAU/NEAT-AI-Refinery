@@ -5,25 +5,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::{
-    AtomicPublicationEvidence, ConsumerCheck, CorpusDigest, CorpusFacts, HostFacts,
-    MeasuredCommand, PublishedCorpus, RunMeasurement, SoakError, SoakReport, SoakRound,
+    resolve_synthetic, AtomicPublicationEvidence, ConsumerCheck, CorpusDigest, CorpusFacts,
+    HostFacts, MeasuredCommand, PublishedCorpus, RunMeasurement, SoakError, SoakReport, SoakRound,
+    StoredResult,
 };
 use crate::corpus::{write_synthetic_corpus, RecordShape};
 use crate::manifest::ToolIdentity;
 use crate::sample::SampleRate;
-
-/// The Deno half of the soak: the reference sampler, and optionally the
-/// NEAT-AI consumer check.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DenoReference {
-    /// The `parity/` directory holding `grq_sampler.ts` and `evolve_dir.ts`.
-    pub parity_dir: PathBuf,
-    /// Also run `evolve_dir.ts` over the corpus Refinery published.
-    ///
-    /// NEAT-AI fetches its WASM bundle from `jsr.io` the first time it runs on
-    /// a host, so this needs network access on a cold machine.
-    pub check_consumer: bool,
-}
 
 /// What to soak, and how hard.
 #[derive(Debug, Clone, PartialEq)]
@@ -32,7 +20,7 @@ pub struct SoakConfig {
     pub workspace: PathBuf,
     /// The `neat_ai_refinery` binary to soak — the one production would run.
     pub binary: PathBuf,
-    /// The record shape both samplers read the corpus with.
+    /// The record shape every round reads the corpus with.
     pub shape: RecordShape,
     /// Corpus files to build.
     pub shards: usize,
@@ -42,8 +30,14 @@ pub struct SoakConfig {
     pub rate: SampleRate,
     /// Sampling rounds to measure.
     pub rounds: usize,
-    /// The Deno comparison, when this host can run it.
-    pub reference: Option<DenoReference>,
+    /// The stored reference directory (`parity/golden`), to compare with.
+    pub reference: Option<PathBuf>,
+    /// The `parity/` directory holding `evolve_dir.ts`, to also run NEAT-AI's
+    /// `evolveDir` over the published corpus with Deno.
+    ///
+    /// NEAT-AI fetches its WASM bundle from `jsr.io` the first time it runs on
+    /// a host, so this needs network access on a cold machine.
+    pub consumer: Option<PathBuf>,
 }
 
 /// Runs one soak and returns the evidence it produced.
@@ -51,13 +45,29 @@ pub struct SoakConfig {
 /// # Errors
 ///
 /// Returns [`SoakError::Invariant`] when the source corpus changed, a
-/// published corpus failed verification, or a run that must fail did not;
+/// published corpus failed verification, the stored reference does not answer
+/// for this corpus, or a run that must fail did not;
 /// [`SoakError::CommandFailed`] when a sampling round failed; and
 /// [`SoakError::Io`] when the workspace cannot be prepared.
 pub fn soak(config: &SoakConfig) -> Result<SoakReport, SoakError> {
     let workspace = &config.workspace;
     let logs = workspace.join("logs");
     fs::create_dir_all(&logs).map_err(|e| SoakError::io(&logs, e))?;
+
+    // Resolved first, so inputs with nothing stored fail before any work.
+    let stored = config
+        .reference
+        .as_deref()
+        .map(|directory| {
+            resolve_synthetic(
+                directory,
+                config.shape,
+                config.shards,
+                config.records_per_shard,
+                config.rate.value(),
+            )
+        })
+        .transpose()?;
 
     let source = workspace.join("trainData-binary");
     let output = workspace.join("trainData-binary-sampler");
@@ -68,6 +78,9 @@ pub fn soak(config: &SoakConfig) -> Result<SoakReport, SoakError> {
         config.shape,
     )?;
     let before = CorpusDigest::of(&source)?;
+    if let Some(stored) = &stored {
+        stored.result.check_source(&before)?;
+    }
 
     let mut rounds = Vec::with_capacity(config.rounds);
     for round in 1..=config.rounds {
@@ -75,6 +88,9 @@ pub fn soak(config: &SoakConfig) -> Result<SoakReport, SoakError> {
             .args(sampler_args(&source, &output, config))
             .measure()?;
         let published = PublishedCorpus::verify(&output, config.shape)?;
+        if let Some(stored) = &stored {
+            check_against_stored(&published, &stored.result)?;
+        }
         rounds.push(SoakRound {
             round,
             measurement,
@@ -90,17 +106,11 @@ pub fn soak(config: &SoakConfig) -> Result<SoakReport, SoakError> {
         ));
     }
 
-    let (reference, reference_records_written) = match &config.reference {
-        Some(deno) => {
-            let (measurement, kept) = measure_reference(deno, &source, workspace, &logs, config)?;
-            (Some(measurement), Some(kept))
-        }
-        None => (None, None),
-    };
-    let consumer = match &config.reference {
-        Some(deno) if deno.check_consumer => Some(check_consumer(deno, &output, &logs, config)?),
-        _ => None,
-    };
+    let consumer = config
+        .consumer
+        .as_deref()
+        .map(|parity| check_consumer(parity, &output, &logs, config))
+        .transpose()?;
 
     let atomic_publication = check_atomic_publication(&output, workspace, &logs, config)?;
 
@@ -115,8 +125,14 @@ pub fn soak(config: &SoakConfig) -> Result<SoakReport, SoakError> {
             bytes: corpus_bytes,
         },
         rounds,
-        reference,
-        reference_records_written,
+        reference: stored.as_ref().map(|stored| RunMeasurement {
+            label: "typescript".to_string(),
+            elapsed_ms: stored.timing.elapsed_ms,
+            peak_rss_kib: stored.timing.peak_rss_kib,
+            peak_rss_method: stored.timing.peak_rss_method.clone(),
+        }),
+        reference_records_written: stored.as_ref().map(|stored| stored.result.records_written),
+        reference_origin: stored.map(|stored| stored.origin),
         consumer,
         source_unchanged: true,
         atomic_publication,
@@ -143,50 +159,41 @@ fn sampler_args(source: &Path, output: &Path, config: &SoakConfig) -> Vec<OsStri
     ]
 }
 
-/// Measures the Deno sampler over the same corpus, into its own directory.
-fn measure_reference(
-    deno: &DenoReference,
-    source: &Path,
-    workspace: &Path,
-    logs: &Path,
-    config: &SoakConfig,
-) -> Result<(RunMeasurement, u64), SoakError> {
-    let output = workspace.join("reference-sampler");
-    let command = MeasuredCommand::new("typescript", "deno", logs)
-        .current_dir(&deno.parity_dir)
-        .args(["run", "--allow-read", "--allow-write", "grq_sampler.ts"])
-        .arg("--source")
-        .arg(source)
-        .arg("--output")
-        .arg(&output)
-        .args(["--inputs", &config.shape.inputs().to_string()])
-        .args(["--outputs", &config.shape.outputs().to_string()])
-        .args(["--rate", &config.rate.value().to_string()]);
-
-    let measurement = command.measure()?;
-    let summary = last_json_line(&command.stdout_path())?;
-    let kept = summary
-        .get("recordsWritten")
-        .and_then(serde_json::Value::as_u64)
-        .ok_or_else(|| {
-            SoakError::invariant(
-                "reference summary",
-                format!("the Deno sampler did not report recordsWritten: {summary}"),
-            )
-        })?;
-
-    Ok((measurement, kept))
+/// Holds a round to the facts stored for the retired sampler.
+fn check_against_stored(
+    published: &PublishedCorpus,
+    stored: &StoredResult,
+) -> Result<(), SoakError> {
+    if published.records_read != stored.records_read {
+        return Err(SoakError::invariant(
+            "stored reference",
+            format!(
+                "this run read {} records, the stored result read {}",
+                published.records_read, stored.records_read
+            ),
+        ));
+    }
+    if published.file != stored.output.name {
+        return Err(SoakError::invariant(
+            "stored reference",
+            format!(
+                "this run published {}, the stored result {}",
+                published.file, stored.output.name
+            ),
+        ));
+    }
+    Ok(())
 }
 
 /// Re-runs NEAT-AI's `evolveDir` over the corpus Refinery published.
 fn check_consumer(
-    deno: &DenoReference,
+    parity: &Path,
     output: &Path,
     logs: &Path,
     config: &SoakConfig,
 ) -> Result<ConsumerCheck, SoakError> {
     let command = MeasuredCommand::new("evolve-dir", "deno", logs)
-        .current_dir(&deno.parity_dir)
+        .current_dir(parity)
         .args([
             "run",
             "--allow-read",
