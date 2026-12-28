@@ -28,6 +28,7 @@ mod common;
 
 use common::TempDir;
 use std::fs;
+use std::io::ErrorKind;
 use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -214,7 +215,12 @@ impl Fixture {
 
     /// The arguments of every logged `deno` invocation, one string each.
     fn deno_invocations(&self) -> Vec<String> {
-        let text = fs::read_to_string(self.root.join("deno-invocations.log")).unwrap_or_default();
+        let text = match fs::read_to_string(self.root.join("deno-invocations.log")) {
+            Ok(text) => text,
+            // The shim creates the log on its first call, so none means no call.
+            Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
+            Err(error) => panic!("read the deno log: {error}"),
+        };
         text.lines().map(str::to_owned).collect()
     }
 
@@ -226,13 +232,22 @@ impl Fixture {
         let tools = self.base.join("tools");
         fs::create_dir_all(&tools).expect("create the tool mirror");
         for dir in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()) {
-            let Ok(entries) = fs::read_dir(&dir) else {
-                continue;
+            let entries = match fs::read_dir(&dir) {
+                Ok(entries) => entries,
+                // A `PATH` may name directories this host does not have.
+                Err(error) if error.kind() == ErrorKind::NotFound => continue,
+                Err(error) => panic!("read {} on PATH: {error}", dir.display()),
             };
-            for entry in entries.flatten() {
-                if entry.file_name() != "deno" {
+            for entry in entries {
+                let entry = entry.expect("read an entry on PATH");
+                if entry.file_name() == "deno" {
+                    continue;
+                }
+                match symlink(entry.path(), tools.join(entry.file_name())) {
+                    Ok(()) => {}
                     // The first directory on `PATH` wins, so a clash is skipped.
-                    let _ = symlink(entry.path(), tools.join(entry.file_name()));
+                    Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+                    Err(error) => panic!("mirror {}: {error}", entry.path().display()),
                 }
             }
         }

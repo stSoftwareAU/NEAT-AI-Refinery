@@ -340,7 +340,13 @@ fn compares_refinery_against_the_stored_reference_and_gates_on_it() {
     assert!(speedup > 0.0, "the speedup was reported as {speedup}");
     let markdown = report.to_markdown();
     assert!(markdown.contains("| typescript |"), "{markdown}");
-    assert!(markdown.contains(&origin.sentence()), "{markdown}");
+    for named in [
+        "`parity/grq_sampler.ts` at commit `08a6e8c0e757635a3175450155844617699c40c0`",
+        "`linux`/`aarch64` (6 cpus)",
+        "docs/evidence/soak-linux-aarch64-consumer.json",
+    ] {
+        assert!(markdown.contains(named), "{named} is missing: {markdown}");
+    }
 
     // The gate is the one CI enforces: a floor it must clear, not a claim. It
     // is judged on the platform the timing was stored from, whatever this is.

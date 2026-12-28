@@ -309,13 +309,15 @@ fn a_soak_run_compares_refinery_with_the_stored_reference() {
     assert_eq!(reference.elapsed_ms, 17);
     assert_eq!(report.reference_records_written, Some(392));
     assert_eq!(report.rounds[0].published.records_read, 800);
-    let origin = report
-        .reference_origin
-        .as_ref()
-        .expect("the figures are stored ones");
     let markdown = report.to_markdown();
     assert!(markdown.contains("| typescript |"), "{markdown}");
-    assert!(markdown.contains(&origin.sentence()), "{markdown}");
+    for named in [
+        "`parity/grq_sampler.ts` at commit `08a6e8c0e757635a3175450155844617699c40c0`",
+        "`linux`/`aarch64` (6 cpus)",
+        "docs/evidence/soak-linux-aarch64-consumer.json",
+    ] {
+        assert!(markdown.contains(named), "{named} is missing: {markdown}");
+    }
     assert!(report.consumer.is_none(), "no consumer check was asked for");
 }
 

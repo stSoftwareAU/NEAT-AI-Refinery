@@ -23,7 +23,7 @@ const INDEX_FILE: &str = "reference.json";
 const CHECK: &str = "stored reference";
 
 /// Which rule built a stored result's corpus.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CorpusRule {
     /// The parity harness' fixture records.
@@ -33,7 +33,7 @@ pub enum CorpusRule {
 }
 
 /// The corpus a stored figure was taken over.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct StoredCorpus {
     /// The rule that built it.
     pub rule: CorpusRule,
@@ -169,6 +169,16 @@ struct Provenance {
     commit: String,
 }
 
+/// Whether `name` can only be a file directly inside the reference directory:
+/// ASCII letters, digits, `-`, `_` and `.`, not starting with a `.`.
+fn is_plain_file_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('.')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
 /// The index as it is written on disk.
 #[derive(Debug, Deserialize)]
 struct Index {
@@ -260,7 +270,8 @@ impl StoredReference {
     ///
     /// # Errors
     ///
-    /// Returns [`SoakError::Invariant`] when no timing is stored at all.
+    /// Returns [`SoakError::Invariant`] when no timing is stored for those
+    /// inputs.
     pub fn timing(&self, corpus: &StoredCorpus, rate: f64) -> Result<&StoredTiming, SoakError> {
         self.timing_for(corpus, rate, &HostFacts::detect())
     }
@@ -278,7 +289,7 @@ impl StoredReference {
                 .filter(|timing| &timing.corpus == corpus && timing.rate == rate)
         };
         matching()
-            .find(|timing| timing.host.os == host.os && timing.host.arch == host.arch)
+            .find(|timing| timing.host.same_platform(host))
             .or_else(|| matching().next())
             .ok_or_else(|| {
                 SoakError::invariant(
@@ -296,8 +307,8 @@ impl StoredReference {
     /// # Errors
     ///
     /// Returns [`SoakError::Io`] when the file cannot be read and
-    /// [`SoakError::Invariant`] when none is committed, or its size or
-    /// SHA-256 is not the recorded one.
+    /// [`SoakError::Invariant`] when none is committed, its name is not a
+    /// plain file name, or its size or SHA-256 is not the recorded one.
     pub fn output(&self, result: &StoredResult) -> Result<Vec<u8>, SoakError> {
         let name = result.stored_as.as_ref().ok_or_else(|| {
             SoakError::invariant(
@@ -308,6 +319,12 @@ impl StoredReference {
                 ),
             )
         })?;
+        if !is_plain_file_name(name) {
+            return Err(SoakError::invariant(
+                CHECK,
+                format!("{INDEX_FILE} names {name:?}, which is not a plain file name"),
+            ));
+        }
         let path = self.directory.join(name);
         let bytes = fs::read(&path).map_err(|e| SoakError::io(&path, e))?;
         if bytes.len() as u64 != result.output.bytes {
@@ -444,24 +461,98 @@ mod tests {
         assert!(error.to_string().contains("rate 0.25"), "{error}");
     }
 
-    #[test]
-    fn refuses_to_read_an_output_that_is_not_committed() {
-        let result = StoredResult {
+    fn file(name: &str) -> FileDigest {
+        FileDigest {
+            name: name.to_string(),
+            bytes: 4704,
+            sha256: String::new(),
+        }
+    }
+
+    fn result(source: &[&str], stored_as: Option<&str>) -> StoredResult {
+        StoredResult {
             corpus: corpus(),
             rate: 0.5,
-            source: CorpusDigest { files: Vec::new() },
+            source: digest(source),
             records_read: 800,
             records_written: 392,
-            output: FileDigest {
-                name: "sample-50.bin".to_string(),
-                bytes: 4704,
-                sha256: String::new(),
-            },
-            stored_as: None,
-        };
+            output: file("sample-50.bin"),
+            stored_as: stored_as.map(str::to_string),
+        }
+    }
 
+    fn digest(names: &[&str]) -> CorpusDigest {
+        CorpusDigest {
+            files: names.iter().map(|name| file(name)).collect(),
+        }
+    }
+
+    #[test]
+    fn names_what_differs_in_a_source_corpus() {
+        let stored = result(&["a.bin", "b.bin"], None);
+
+        stored
+            .check_source(&digest(&["a.bin", "b.bin"]))
+            .expect("the same corpus");
+        for (built, named) in [
+            (vec!["a.bin"], "b.bin differs"),
+            (vec!["a.bin", "b.bin", "c.bin"], "c.bin differs"),
+            (vec!["b.bin", "a.bin"], "the file order differs"),
+        ] {
+            let error = stored
+                .check_source(&digest(&built))
+                .expect_err("another corpus");
+            assert!(error.to_string().contains(named), "{built:?}: {error}");
+        }
+    }
+
+    #[test]
+    fn states_where_the_stored_figures_came_from() {
+        let mut origin = StoredOrigin {
+            script: "parity/grq_sampler.ts".to_string(),
+            commit: "abc123".to_string(),
+            host: host("macos", "aarch64"),
+            taken_from: "CI run 7".to_string(),
+        };
+        assert_eq!(
+            origin.sentence(),
+            "The `typescript` row was not measured in this run: it is the stored result of the \
+             retired Deno sampler (`parity/grq_sampler.ts` at commit `abc123`), with its last \
+             measured timing from `macos`/`aarch64` (4 cpus) — CI run 7."
+        );
+
+        origin.host.cpu_count = None;
+        assert!(origin.sentence().contains("(unknown cpus)"));
+    }
+
+    #[test]
+    fn refuses_an_output_name_that_could_leave_the_directory() {
+        for name in [
+            "",
+            ".",
+            "..",
+            ".hidden",
+            "../sample-50.bin",
+            "missing/../../sample-50.bin",
+            "inner/sample-50.bin",
+            "/etc/hostname",
+            "..\\sample-50.bin",
+        ] {
+            let error = reference(Vec::new())
+                .output(&result(&[], Some(name)))
+                .expect_err("only a plain file name is joined to the directory");
+            assert!(
+                error.to_string().contains("not a plain file name"),
+                "{name:?}: {error}"
+            );
+        }
+        assert!(is_plain_file_name("fixture-1x200_sample-50.bin"));
+    }
+
+    #[test]
+    fn refuses_to_read_an_output_that_is_not_committed() {
         let error = reference(Vec::new())
-            .output(&result)
+            .output(&result(&[], None))
             .expect_err("only its checksum is stored");
         assert!(
             error
@@ -474,7 +565,13 @@ mod tests {
     #[test]
     fn refuses_a_record_that_omits_a_nullable_field() {
         let result = serde_json::json!({
-            "corpus": corpus(),
+            "corpus": {
+                "rule": "synthetic",
+                "inputs": 2,
+                "outputs": 1,
+                "shards": 2,
+                "records_per_shard": 400,
+            },
             "rate": 0.5,
             "source": { "files": [] },
             "records_read": 800,
@@ -486,7 +583,13 @@ mod tests {
         assert!(error.to_string().contains("stored_as"), "{error}");
 
         let timing = serde_json::json!({
-            "corpus": corpus(),
+            "corpus": {
+                "rule": "synthetic",
+                "inputs": 2,
+                "outputs": 1,
+                "shards": 2,
+                "records_per_shard": 400,
+            },
             "rate": 0.5,
             "host": host("linux", "aarch64"),
             "repeats": 1,

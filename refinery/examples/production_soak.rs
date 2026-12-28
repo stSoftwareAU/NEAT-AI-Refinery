@@ -44,17 +44,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let workspace = env::temp_dir().join(format!("refinery-soak-{}", std::process::id()));
     fs::create_dir_all(&workspace)?;
 
-    let config = SoakConfig {
-        workspace: workspace.clone(),
-        binary: options.binary.clone(),
-        shape: RecordShape::new(options.inputs, options.outputs)?,
-        shards: options.shards,
-        records_per_shard: options.records,
-        rate: SampleRate::new(options.rate)?,
-        rounds: options.rounds,
-        reference: options.reference(),
-        consumer: options.consumer(),
-    };
+    let config = options.config(&workspace)?;
 
     println!(
         "Soaking {} — {} shards × {} records at rate {}, {} round(s)",
@@ -176,6 +166,21 @@ impl Options {
         Ok(())
     }
 
+    /// The soak these options ask for, building its corpus in `workspace`.
+    fn config(&self, workspace: &Path) -> Result<SoakConfig, Box<dyn std::error::Error>> {
+        Ok(SoakConfig {
+            workspace: workspace.to_path_buf(),
+            binary: self.binary.clone(),
+            shape: RecordShape::new(self.inputs, self.outputs)?,
+            shards: self.shards,
+            records_per_shard: self.records,
+            rate: SampleRate::new(self.rate)?,
+            rounds: self.rounds,
+            reference: self.reference(),
+            consumer: self.consumer(),
+        })
+    }
+
     /// The stored results to compare with, unless switched off.
     fn reference(&self) -> Option<PathBuf> {
         (!self.no_reference).then(|| self.parity.join("golden"))
@@ -217,4 +222,33 @@ fn repository_root() -> PathBuf {
         .parent()
         .unwrap_or(Path::new("."))
         .to_path_buf()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The reference and consumer directories a command line soaks with.
+    fn directories(flags: &[&str]) -> (Option<PathBuf>, Option<PathBuf>) {
+        let argv = ["--parity", "/parity"].iter().chain(flags);
+        let config = Options::parse(argv.map(ToString::to_string))
+            .expect("known options")
+            .config(Path::new("/workspace"))
+            .expect("a valid soak");
+        (config.reference, config.consumer)
+    }
+
+    #[test]
+    fn the_stored_reference_and_the_consumer_check_are_chosen_separately() {
+        let golden = Some(PathBuf::from("/parity/golden"));
+        let parity = Some(PathBuf::from("/parity"));
+
+        assert_eq!(directories(&[]), (golden.clone(), None));
+        assert_eq!(directories(&["--consumer"]), (golden, parity.clone()));
+        assert_eq!(directories(&["--no-reference"]), (None, None));
+        assert_eq!(
+            directories(&["--consumer", "--no-reference"]),
+            (None, parity)
+        );
+    }
 }

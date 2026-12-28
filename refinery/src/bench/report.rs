@@ -193,7 +193,7 @@ impl BenchReport {
             .as_ref()
             .and_then(|reference| reference.stored.as_ref())
         {
-            if (&origin.host.os, &origin.host.arch) != (&self.host.os, &self.host.arch) {
+            if !origin.host.same_platform(&self.host) {
                 return Err(BenchError::config(format!(
                     "a speedup gate cannot judge a run on {}/{} against a timing stored from {}/{}",
                     self.host.os, self.host.arch, origin.host.os, origin.host.arch

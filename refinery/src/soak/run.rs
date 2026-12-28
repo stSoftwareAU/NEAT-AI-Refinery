@@ -47,8 +47,11 @@ pub struct SoakConfig {
 /// Returns [`SoakError::Invariant`] when the source corpus changed, a
 /// published corpus failed verification, the stored reference does not answer
 /// for this corpus, or a run that must fail did not;
-/// [`SoakError::CommandFailed`] when a sampling round failed; and
-/// [`SoakError::Io`] when the workspace cannot be prepared.
+/// [`SoakError::CommandFailed`] when a sampling round failed;
+/// [`SoakError::Spawn`] when the sampler or the consumer check cannot be
+/// started; [`SoakError::Io`] when the workspace cannot be prepared or the
+/// stored reference cannot be read; and [`SoakError::Json`] when the stored
+/// reference's index is malformed.
 pub fn soak(config: &SoakConfig) -> Result<SoakReport, SoakError> {
     let workspace = &config.workspace;
     let logs = workspace.join("logs");

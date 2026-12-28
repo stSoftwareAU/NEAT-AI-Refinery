@@ -459,15 +459,10 @@ fn neither_sampler_changes_the_source_corpus() {
     build_corpus(&source, 3, 200);
     let before = snapshot(&source);
 
-    // The stored digest was taken after the retired sampler had run, so it
-    // matching the freshly built corpus shows that run changed nothing.
-    let golden = Golden::of(&source, 3, 200, 0.5);
-    assert_eq!(
-        golden.result.source,
-        CorpusDigest::of(&source).expect("digest the fixture"),
-        "{}: the source corpus must be byte-identical after sampling",
-        Sampler::Grq.label()
-    );
+    // The stored digest was taken after the retired sampler had run, and
+    // `Golden::of` refuses a corpus that differs from it, so loading the
+    // result shows that run changed nothing.
+    Golden::of(&source, 3, 200, 0.5);
 
     run_refinery_sampler(&source, &temp.path().join("out"), 0.5, 5);
     assert_eq!(
@@ -613,6 +608,26 @@ fn a_one_record_change_to_a_stored_result_is_refused() {
         detail.contains(&format!("{written} records of 10048 bytes are not the")),
         "{detail}"
     );
+}
+
+#[test]
+fn an_unreadable_stored_reference_is_refused() {
+    let temp = TempDir::new("parity-stored-unreadable");
+    let name = "fixture-2x400-sample-100.bin";
+
+    for missing in ["reference.json", name] {
+        let copy = copy_of_stored(&temp.path().join(format!("without-{missing}")));
+        fs::remove_file(copy.join(missing)).expect("remove a stored file");
+        match StoredReference::load(&copy).expect_err("a missing file is not a reference") {
+            SoakError::Io { path, .. } => assert_eq!(path, copy.join(missing)),
+            other => panic!("expected {missing} to be unreadable, got {other:?}"),
+        }
+    }
+
+    let malformed = copy_of_stored(&temp.path().join("malformed"));
+    fs::write(malformed.join("reference.json"), "{").expect("truncate the index");
+    let error = StoredReference::load(&malformed).expect_err("half an index is not a reference");
+    assert!(matches!(error, SoakError::Json { .. }), "{error:?}");
 }
 
 #[test]

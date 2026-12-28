@@ -15,6 +15,11 @@ path = "src/lib.rs"
 name = "neat_ai_refinery"
 path = "src/main.rs"
 
+# Run this example's own tests under `cargo test`, which only builds it otherwise.
+[[example]]
+name = "production_soak"
+test = true
+
 [lints]
 workspace = true
 
