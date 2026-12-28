@@ -14,9 +14,9 @@ compare Refinery with them. `parity/grq_sampler.ts` is deleted.
 - **Speed:** the last measured timings are stored and the old sampler is not
   timed again. `--min-speedup` is now a multiple of its stored records per
   second on the same OS and architecture.
-- **CI regression gate:** base and head builds run on the same runner with
-  five repeats and a 10% tolerance for throughput, peak RSS and output size.
-  Stored Deno timings remain reported comparisons.
+- **CI regression gate:** base and head builds run on the same runner with five
+  repeats and a 10% tolerance for throughput, peak RSS and output size. Stored
+  Deno timings remain reported comparisons.
 
 Deno is still needed for the `evolveDir` check. Removing it is #110.
 
@@ -36,12 +36,12 @@ Deno is still needed for the `evolveDir` check. Removing it is #110.
 - `refinery/src/soak/reference.rs` owns the stored reference. The parity tests,
   `refinery/src/soak/run.rs` and `refinery/src/bench/run.rs` all load it there,
   and it checks source digests, record counts, file names, sizes and SHA-256.
-- CI fetches the base tip explicitly and builds it in a temporary worktree
-  and separate target directory. The base uses `--no-reference`; the head
-  compares through `Comparison::of` with `--baseline` and `--tolerance 0.10`.
+- CI fetches the base tip explicitly and builds it in a temporary worktree and
+  separate target directory. The base uses `--no-reference`; the head compares
+  through `Comparison::of` with `--baseline` and `--tolerance 0.10`.
 - The optional `--min-speedup` gate refuses a timing stored from another
-  platform. The report gives no speedup for such a timing; CI uses the
-  base/head comparison instead. Inputs with no stored result are an error unless
+  platform. The report gives no speedup for such a timing; CI uses the base/head
+  comparison instead. Inputs with no stored result are an error unless
   `--no-reference` is given.
 - The index must be a regular file of at most 1 MiB.
 - Stored output names must be plain file names of regular files, so the index
@@ -109,8 +109,8 @@ were taken on a shared, parallel host and are indicative only.
   — reviewer: unrequested — reason: it covers the rewired `--consumer` path,
   which had no test.
 - **unrequested** — Stored file names that are not plain, and symlinks, are
-  refused — evidence: `refinery/src/soak/reference.rs` — reviewer:
-  unrequested — reason: the Standards review asked for it.
+  refused — evidence: `refinery/src/soak/reference.rs` — reviewer: unrequested —
+  reason: the Standards review asked for it.
 - **unrequested** — `cargo test` also runs the `production_soak` example's tests
   — evidence: `refinery/Cargo.toml:18` — reviewer: unrequested — reason: the
   Standards review found that example's changed options untested.
@@ -122,15 +122,15 @@ from the Standards review and do not change the entries above.
 
 <!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
 
-- **resolved** — CI now compares base and head on the same runner through
-  the existing baseline gate; historical Deno timings are report-only in CI.
+- **resolved** — CI now compares base and head on the same runner through the
+  existing baseline gate; historical Deno timings are report-only in CI.
 - **violation** — the rewired `--consumer` path had no test — evidence:
   `refinery/src/soak/run.rs:113` — reason: fixed in this diff, by
   `a_soak_hands_its_published_corpus_to_evolve_dir_without_a_stored_reference`
   and `a_soak_that_cannot_run_its_consumer_check_fails`.
 - **violation** — the changed benchmark gate had no negative validator test —
-  evidence: `refinery/tests/corpus_runner.rs` — reason: fixed in this diff,
-  by `a_benchmark_gate_that_lost_its_floor_is_refused`.
+  evidence: `refinery/tests/corpus_runner.rs` — reason: fixed in this diff, by
+  `a_benchmark_gate_that_lost_its_floor_is_refused`.
 - **violation** — the soak example's option wiring had no test — evidence:
   `refinery/examples/production_soak.rs:242` — reason: fixed in this diff.
 - **violation** — tests took expected report text from the code under test, or
@@ -139,8 +139,8 @@ from the Standards review and do not change the entries above.
 - **violation** — new error branches had no test — evidence:
   `refinery/tests/parity_harness.rs:613` — reason: fixed in this diff.
 - **violation** — a file name from the index was joined to a path unchecked, and
-  a symlink was followed — evidence: `refinery/src/soak/reference.rs` —
-  reason: fixed in this diff.
+  a symlink was followed — evidence: `refinery/src/soak/reference.rs` — reason:
+  fixed in this diff.
 - **violation** — the same-platform rule was written twice — evidence:
   `refinery/src/soak/host.rs:40` — reason: fixed in this diff.
 - **violation** — test helpers discarded errors — evidence:
@@ -165,22 +165,23 @@ from the Standards review and do not change the entries above.
   comments and figures, Australian English, secrets.
 
 The first two fixed entries came from a review at `e88f1f4`. The others came
-from six later rounds, the last over `87dd224`, before this feedback fix. The reviewers were not shown this summary file.
+from six later rounds, the last over `87dd224`, before this feedback fix. The
+reviewers were not shown this summary file.
 
 ## PR #112 feedback validation
 
 - `cargo test --test corpus_runner --test parity_harness --test benchmark_evidence`
   passed on this head, as did `cargo test --lib bench::baseline`.
 - `cargo clippy --workspace --all-targets --all-features -- -D warnings`,
-  `cargo fmt --all -- --check`, ShellCheck for `bench/run.sh` and
-  `actionlint` passed.
+  `cargo fmt --all -- --check`, ShellCheck for `bench/run.sh` and `actionlint`
+  passed.
 - The new oversized-index regression failed before the guard: JSON parse error
   rather than the required stored-reference invariant. It passes with the guard.
 - A real base/head CI-mode run on this shared linux/aarch64 host built both
   revisions and exited 1 through the new gate: sample was 0.86× and quantise
-  0.87× baseline throughput at 10% tolerance. These timings are indicative on
-  a shared host; they are not evidence of a diagnosed implementation slowdown.
-  The threshold was kept intact.
+  0.87× baseline throughput at 10% tolerance. These timings are indicative on a
+  shared host; they are not evidence of a diagnosed implementation slowdown. The
+  threshold was kept intact.
 - `./quality.sh` exited 1 at markdownlint, scanning worker-generated
   `.git/graft/` and `.git/worktrees/.../graft/` Markdown. Shell checks before
   that stage passed. No repository lint exclusions were changed.
@@ -205,8 +206,8 @@ from six later rounds, the last over `87dd224`, before this feedback fix. The re
   fails before building when there is none.
 - `refinery/examples/production_soak.rs`: `--consumer` and `--no-reference` are
   chosen separately.
-- `refinery/tests/corpus_runner.rs`: a benchmark workflow without its same-runner gate,
-  tight tolerance or repeats is refused.
+- `refinery/tests/corpus_runner.rs`: a benchmark workflow without its
+  same-runner gate, tight tolerance or repeats is refused.
 - Unit tests in `refinery/src/soak/reference.rs`, `refinery/src/soak/host.rs`
   and `refinery/src/bench/report.rs`: platform choice, omitted fields, what
   differs in a source corpus, unsafe file names, the origin sentence, and the
@@ -230,8 +231,8 @@ from six later rounds, the last over `87dd224`, before this feedback fix. The re
   checks oversized, directory and linked indexes, with the committed index as
   the allowed control. Before the fix the oversized case returned a JSON error
   instead of the required stored-reference invariant.
-- Branch outcomes: index regularity and size refusals are covered by that
-  test; existing malformed/missing index and stored-output refusals remain in
+- Branch outcomes: index regularity and size refusals are covered by that test;
+  existing malformed/missing index and stored-output refusals remain in
   `refinery/tests/parity_harness.rs::an_unreadable_stored_reference_is_refused`.
   The bounded read also refuses an index that grows beyond the limit during
   reading; deterministic concurrent growth is not staged by the fixture.
