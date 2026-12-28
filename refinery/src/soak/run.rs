@@ -50,14 +50,11 @@ pub struct SoakConfig {
 /// [`SoakError::CommandFailed`] when a sampling round failed;
 /// [`SoakError::Spawn`] when the sampler or the consumer check cannot be
 /// started; [`SoakError::Io`] when the workspace cannot be prepared or the
-/// stored reference cannot be read; and [`SoakError::Json`] or
-/// [`SoakError::Corpus`] when the stored reference's index is malformed or
-/// holds an invalid record shape.
+/// stored reference cannot be read; and whatever
+/// [`StoredReference::load`](super::StoredReference::load) returns for a stored
+/// reference that fails its own checks.
 pub fn soak(config: &SoakConfig) -> Result<SoakReport, SoakError> {
     let workspace = &config.workspace;
-    let logs = workspace.join("logs");
-    fs::create_dir_all(&logs).map_err(|e| SoakError::io(&logs, e))?;
-
     // Resolved first, so inputs with nothing stored fail before any work.
     let stored = config
         .reference
@@ -72,6 +69,9 @@ pub fn soak(config: &SoakConfig) -> Result<SoakReport, SoakError> {
             )
         })
         .transpose()?;
+
+    let logs = workspace.join("logs");
+    fs::create_dir_all(&logs).map_err(|e| SoakError::io(&logs, e))?;
 
     let source = workspace.join("trainData-binary");
     let output = workspace.join("trainData-binary-sampler");

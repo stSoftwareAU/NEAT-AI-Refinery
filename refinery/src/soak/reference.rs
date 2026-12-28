@@ -82,7 +82,8 @@ impl StoredResult {
     ///
     /// # Errors
     ///
-    /// Returns [`SoakError::Invariant`] naming the file that differs.
+    /// Returns [`SoakError::Invariant`] naming the file that differs, or the
+    /// file order when only that does.
     pub fn check_source(&self, built: &CorpusDigest) -> Result<(), SoakError> {
         if built == &self.source {
             return Ok(());

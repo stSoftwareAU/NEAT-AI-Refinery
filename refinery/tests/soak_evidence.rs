@@ -419,6 +419,8 @@ fn a_soak_refuses_inputs_with_no_stored_result() {
         detail.contains("no result is stored for 2 inputs + 1 outputs, 2 shards × 401 records"),
         "{detail}"
     );
+    assert!(!temp.path().join("logs").exists(), "no work was started");
+    assert!(!temp.path().join("trainData-binary").exists());
 }
 
 #[test]
