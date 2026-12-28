@@ -78,6 +78,7 @@ jobs:
 
       - name: Run the corpus script
         env:
+          BENCH_BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
           CORPUS_SCRIPT: ${{ inputs.script }}
           CORPUS_ARGS: ${{ inputs.args }}
           EVIDENCE_NAME: ${{ inputs.evidence-name }}

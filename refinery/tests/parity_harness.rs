@@ -765,3 +765,46 @@ fn a_soak_hands_its_published_corpus_to_evolve_dir_without_a_stored_reference() 
         "{markdown}"
     );
 }
+
+#[test]
+fn oversized_and_non_regular_reference_indexes_are_refused() {
+    let temp = TempDir::new("index-bounds");
+    StoredReference::load(repository("parity/golden")).expect("committed index is valid");
+    let large = temp.path().join("large");
+    fs::create_dir(&large).unwrap();
+    fs::File::create(large.join("reference.json"))
+        .unwrap()
+        .set_len(1_048_577)
+        .unwrap();
+    let error = StoredReference::load(&large).expect_err("oversized index");
+    assert!(matches!(error, SoakError::Invariant { .. }), "{error}");
+    assert!(
+        error.to_string().contains("stored reference")
+            && error.to_string().contains("index exceeds"),
+        "{error}"
+    );
+    let directory = temp.path().join("directory");
+    fs::create_dir_all(directory.join("reference.json")).unwrap();
+    let error = StoredReference::load(&directory).expect_err("directory index");
+    assert!(
+        error.to_string().contains("stored reference")
+            && error.to_string().contains("regular file"),
+        "{error}"
+    );
+    #[cfg(unix)]
+    {
+        let linked = temp.path().join("linked");
+        fs::create_dir(&linked).unwrap();
+        std::os::unix::fs::symlink(
+            repository("parity/golden/reference.json"),
+            linked.join("reference.json"),
+        )
+        .unwrap();
+        let error = StoredReference::load(&linked).expect_err("linked index");
+        assert!(
+            error.to_string().contains("stored reference")
+                && error.to_string().contains("regular file"),
+            "{error}"
+        );
+    }
+}

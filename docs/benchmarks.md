@@ -106,33 +106,18 @@ regression it exists to find. A case present in the baseline but missing from
 the run is itself reported as a regression, so coverage cannot quietly shrink.
 It also fails a case that vanished, grew its peak memory, or grew its output.
 
-The **speedup** gate is what `.github/workflows/benchmark.yml` enforces on
-every pull request, on `ubuntu-latest` and `macos-latest`. It holds Refinery's
-`sample` records a second to a multiple of the old sampler's stored figure. It
-refuses to run when the stored timing is from another OS or architecture, or
-there is none.
+The CI regression gate builds the pull request base commit and head in separate
+worktrees and target directories on the same runner. Both measure 4 × 10 000
+production-shaped records, taking the fastest of five repeats. The head uses
+`--baseline` with the base report and `--tolerance 0.10`: throughput below
+90% of base, peak RSS above 110%, or output size above 110% fails. Manual
+workflow runs compare the selected commit with itself.
 
-The old sampler no longer runs, so this is a floor on absolute throughput
-rather than a ratio taken within one job. It depends on the speed of the
-runner, and catches roughly a 2×–3× slowdown, not a small one. `--baseline` on
-one host is the finer tool.
-
-CI measures 4 × 10 000 production-shaped records (383 MiB) — large enough that
-process start-up is not the measurement — reports the fastest of five repeats
-to damp runner noise, and requires **0.75×**:
-
-| Runner | Stored timing | Fails slower than | Refinery over the last 48 successful runs (best of 2) |
-| --- | --- | --- | --- |
-| `linux` / `x86_64` | 158 ms | 211 ms | 45–173 ms, median 71 |
-| `macos` / `aarch64` | 134 ms | 179 ms | 57–299 ms, median about 95 |
-
-A normal run therefore reads about 2.2× on Linux and 1.4× on macOS. One of
-those 96 runs (299 ms on macOS) would have breached the floor. The stored
-timings are simply the last run's figures, not picked for speed, and that run
-happened to be among the old sampler's fastest, so the comparison does not
-flatter Refinery. The report is appended to the job summary and uploaded as an
-artefact whether the gate passes or fails, so the numbers are visible either
-way.
+`bench/run.sh --ci-baseline` requires `BENCH_BASE_SHA`, a full commit SHA.
+It fetches that tip explicitly, so shallow checkouts work. The base runs with
+`--no-reference`; the head reports the stored Deno timing without gating on
+that historical constant. The old sampler is never timed again. CI uploads
+the head report and appends its Markdown to the job summary.
 
 At small corpora the gate would say nothing useful: over 1.5 MiB of 404-byte
 records, process start-up dominates, and Refinery measured *slower* than Deno

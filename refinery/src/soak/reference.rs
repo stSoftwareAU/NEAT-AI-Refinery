@@ -8,6 +8,7 @@
 //! ([`StoredResult::check_source`]).
 
 use std::fs;
+use std::io::Read;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -15,6 +16,9 @@ use serde::{Deserialize, Serialize};
 use super::{CorpusDigest, FileDigest, HostFacts, SoakError};
 use crate::corpus::RecordShape;
 use crate::manifest::Checksum;
+
+/// Maximum buffered index size, including indexes that grow during reading.
+const MAX_INDEX_BYTES: u64 = 1_048_576;
 
 /// The index file inside a stored reference directory.
 const INDEX_FILE: &str = "reference.json";
@@ -206,10 +210,26 @@ impl StoredReference {
     /// output cannot be hashed, and [`SoakError::Invariant`] when a result's
     /// counts disagree with its size, or its stored output is not named by a
     /// plain file name, is not a regular file, or has another size or SHA-256.
+    /// The index must be a regular file of at most 1 MiB.
     pub fn load(directory: impl AsRef<Path>) -> Result<Self, SoakError> {
         let directory = directory.as_ref();
         let path = directory.join(INDEX_FILE);
-        let bytes = fs::read(&path).map_err(|e| SoakError::io(&path, e))?;
+        let metadata = fs::symlink_metadata(&path).map_err(|e| SoakError::io(&path, e))?;
+        if !metadata.file_type().is_file() {
+            return Err(SoakError::invariant(CHECK, "index must be a regular file"));
+        }
+        if metadata.len() > MAX_INDEX_BYTES {
+            return Err(SoakError::invariant(CHECK, "index exceeds 1 MiB"));
+        }
+        let mut bytes = Vec::new();
+        fs::File::open(&path)
+            .map_err(|e| SoakError::io(&path, e))?
+            .take(MAX_INDEX_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| SoakError::io(&path, e))?;
+        if bytes.len() as u64 > MAX_INDEX_BYTES {
+            return Err(SoakError::invariant(CHECK, "index exceeds 1 MiB"));
+        }
         let reference = Self {
             index: serde_json::from_slice(&bytes)?,
         };

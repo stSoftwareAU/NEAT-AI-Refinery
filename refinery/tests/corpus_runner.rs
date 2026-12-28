@@ -44,7 +44,7 @@ const CALLERS: [Caller; 3] = [
         file: "benchmark.yml",
         cache_key_suffix: "bench",
         script: "./bench/run.sh",
-        args: "--shards 4 --records 10000 --repeats 5 --min-speedup 0.75",
+        args: "--shards 4 --records 10000 --repeats 5 --ci-baseline --tolerance 0.10",
         evidence_name: "bench",
         job_summary: "true",
     },
@@ -146,7 +146,11 @@ fn a_benchmark_gate_that_lost_its_floor_is_refused() {
         .expect("benchmark.yml calls the runner");
     let yaml = workflow(caller.file);
 
-    for (from, to) in [(" --min-speedup 0.75", ""), ("--repeats 5", "--repeats 1")] {
+    for (from, to) in [
+        (" --ci-baseline", ""),
+        ("--tolerance 0.10", "--tolerance 0.50"),
+        ("--repeats 5", "--repeats 1"),
+    ] {
         let weakened = yaml.replace(from, to);
         assert_ne!(weakened, yaml, "`{from}` is not in {}", caller.file);
 
@@ -355,4 +359,24 @@ fn triggers_reads_only_the_on_block() {
     );
     assert_eq!(triggers(yaml), vec!["pull_request", "workflow_dispatch"]);
     assert_eq!(triggers(""), Vec::<String>::new());
+}
+
+// The base must be the PR target tip, with the selected tip for manual runs.
+fn baseline_ref(yaml: &str) -> Option<&str> {
+    yaml.lines()
+        .find_map(|line| line.trim().strip_prefix("BENCH_BASE_SHA:").map(str::trim))
+}
+
+#[test]
+fn the_runner_passes_the_base_tip_to_the_benchmark() {
+    let yaml = workflow(RUNNER);
+    let expected = Some("${{ github.event.pull_request.base.sha || github.sha }}");
+    assert_eq!(baseline_ref(&yaml), expected);
+    for replacement in ["", "BENCH_BASE_SHA: ${{ github.sha }}"] {
+        let changed = yaml.replace(
+            "BENCH_BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}",
+            replacement,
+        );
+        assert_ne!(baseline_ref(&changed), expected);
+    }
 }
