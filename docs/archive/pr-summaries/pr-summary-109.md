@@ -39,8 +39,9 @@ Deno is still needed for the `evolveDir` check. Removing it is #110.
 - CI fetches the base tip explicitly and builds it in a temporary worktree
   and separate target directory. The base uses `--no-reference`; the head
   compares through `Comparison::of` with `--baseline` and `--tolerance 0.10`.
-- The gate refuses a timing stored from another platform, and the report then
-  gives no speedup. Inputs with no stored result are an error unless
+- The optional `--min-speedup` gate refuses a timing stored from another
+  platform. The report gives no speedup for such a timing; CI uses the
+  base/head comparison instead. Inputs with no stored result are an error unless
   `--no-reference` is given.
 - The index must be a regular file of at most 1 MiB.
 - Stored output names must be plain file names of regular files, so the index

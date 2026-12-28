@@ -207,8 +207,9 @@ impl StoredReference {
     /// Returns [`SoakError::Io`] or [`SoakError::Json`] when the index or a
     /// stored output cannot be read, [`SoakError::Corpus`] when a result's
     /// record shape is not a valid one, [`SoakError::Manifest`] when a stored
-    /// output cannot be hashed, and [`SoakError::Invariant`] when a result's
-    /// counts disagree with its size, or its stored output is not named by a
+    /// output cannot be hashed, and [`SoakError::Invariant`] when the index
+    /// is not a regular file or exceeds 1 MiB, a result's counts disagree
+    /// with its size, or its stored output is not named by a
     /// plain file name, is not a regular file, or has another size or SHA-256.
     /// The index must be a regular file of at most 1 MiB.
     pub fn load(directory: impl AsRef<Path>) -> Result<Self, SoakError> {

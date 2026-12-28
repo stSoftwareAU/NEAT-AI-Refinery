@@ -38,8 +38,9 @@ whenever that version moves; see `CONTRIBUTING.md` for how entries are added.
   `--consumer`. A bench or soak at inputs with no stored result fails unless
   `--no-reference` is passed. `--min-speedup` is now a multiple of the old
   sampler's stored throughput on the same OS and architecture, not of a
-  measurement taken in the same run. `benchmark.yml` requires 0.75× over five
-  repeats (was 1.25× over two), which catches roughly a 2×–3× slowdown.
+  measurement taken in the same run. `benchmark.yml` compares base and head
+  on the same runner over five repeats, allowing 10% drift in throughput,
+  peak RSS and output size.
 - **Dependabot moves the Markdown lint pin to each core release
   (NEAT-AI-core#1081).** The new `.github/dependabot.yml` runs the
   `github-actions` updater weekly, allowed only NEAT-AI-core, with no cooldown
