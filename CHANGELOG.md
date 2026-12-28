@@ -10,6 +10,8 @@ whenever that version moves; see `CONTRIBUTING.md` for how entries are added.
 
 ## [Unreleased]
 
+## [0.1.17] - 2026-12-28
+
 ### Security
 
 - **CodeQL scans PRs into milestone branches (NEAT-AI-Discovery#2651).**
