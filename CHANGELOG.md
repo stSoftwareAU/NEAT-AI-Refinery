@@ -10,6 +10,8 @@ whenever that version moves; see `CONTRIBUTING.md` for how entries are added.
 
 ## [Unreleased]
 
+## [0.1.20] - 2026-12-28
+
 ### Changed
 
 - **The bot's commits go through core's shared `bot-push` action
