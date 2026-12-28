@@ -319,6 +319,19 @@ fn a_soak_run_compares_refinery_with_the_stored_reference() {
     assert!(report.consumer.is_none(), "no consumer check was asked for");
 }
 
+#[test]
+fn a_soak_that_cannot_run_its_consumer_check_fails() {
+    let temp = TempDir::new("soak-consumer-missing");
+    let mut unrunnable = config(temp.path(), None);
+    unrunnable.consumer = Some(temp.path().join("missing-parity"));
+
+    // Without Deno, or with no directory to start it in, the spawn fails.
+    match soak(&unrunnable).expect_err("an unrun consumer check is not evidence") {
+        SoakError::Spawn { program, .. } => assert_eq!(program, "deno"),
+        other => panic!("expected a spawn failure, got {other:?}"),
+    }
+}
+
 /// The detail of the stored-reference invariant a soak over `golden` breaks.
 fn refusal(mut config: SoakConfig, golden: PathBuf) -> String {
     config.reference = Some(golden);

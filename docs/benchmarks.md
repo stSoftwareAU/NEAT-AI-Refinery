@@ -127,9 +127,10 @@ to damp runner noise, and requires **0.75×**:
 
 A normal run therefore reads about 2.2× on Linux and 1.4× on macOS. One of
 those 96 runs (299 ms on macOS) would have breached the floor. The stored
-timings are among the fastest the old sampler recorded, so the comparison does
-not flatter Refinery. The report is appended to the job summary and uploaded as
-an artefact whether the gate passes or fails, so the numbers are visible either
+timings are simply the last run's figures, not picked for speed, and that run
+happened to be among the old sampler's fastest, so the comparison does not
+flatter Refinery. The report is appended to the job summary and uploaded as an
+artefact whether the gate passes or fails, so the numbers are visible either
 way.
 
 At small corpora the gate would say nothing useful: over 1.5 MiB of 404-byte

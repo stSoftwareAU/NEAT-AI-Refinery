@@ -108,7 +108,7 @@ production_soak — capture Refinery soak evidence for the GRQ cut-over
   --evidence DIR   where the report is written (default docs/evidence)
   --name STEM      file stem for the report (default soak-<os>-<arch>)
   --no-reference   skip the comparison with the stored results
-  --consumer       also run evolve_dir.ts over the published corpus (needs jsr.io)
+  --consumer       also run evolve_dir.ts over the published corpus (needs Deno and jsr.io)
   --help";
 
 /// The parsed options.

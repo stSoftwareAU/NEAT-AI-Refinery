@@ -59,7 +59,7 @@ to come from the same input.
 | Directory/file naming is compatible | Refinery names its file as the old sampler did at rates 1, 0.5, 0.125, 0.05 and 0.004 — whole percent, half away from zero, `sample-0.bin` below half a percent | `both_samplers_name_the_published_file_the_same_way` |
 | No source data changes | Refinery's source directory is byte-identical before and after the run; the old sampler's was checked when its results were recorded | `neither_sampler_changes_the_source_corpus` |
 | Atomic publication | A live corpus holding a stale `sample-99.bin` is replaced **whole**, leaving no staging scratch or renamed-aside `.deleting-*` directory behind | `refinery_replaces_a_live_corpus_whole_and_leaves_no_scratch` |
-| `evolveDir` can consume the produced directory | The published directory is passed to `Creature.evolveDir` as-is; the run must report a finite error, meaning the records were read and scored | `evolve_dir_consumes_a_refinery_published_corpus` |
+| `evolveDir` can consume the produced directory | The published directory is passed to `Creature.evolveDir` as-is; the run must report a finite error, meaning the records were read and scored | `evolve_dir_consumes_a_refinery_published_corpus`, `a_soak_hands_its_published_corpus_to_evolve_dir_without_a_stored_reference` |
 
 Two tests show the comparison can fail.
 `a_one_record_change_to_a_refinery_sample_is_refused` alters, drops and
@@ -212,8 +212,10 @@ missing Deno fails rather than skips. The script builds through
 afterwards.
 
 The comparisons with the stored results need no Deno and run under a plain
-`cargo test`, so `./quality.sh` and `ci.yml` run them. Only the two
-`evolve_dir_*` tests need Deno: without it they skip with a notice.
+`cargo test`, so `./quality.sh` and `ci.yml` run them. Only three tests need
+Deno — the two `evolve_dir_*` tests and
+`a_soak_hands_its_published_corpus_to_evolve_dir_without_a_stored_reference`:
+without it they skip with a notice.
 `.github/workflows/parity.yml` installs Deno through the shared
 `_corpus-runner.yml` workflow and runs `./parity/run.sh`, so those tests cannot
 pass there by not running. Replacing them is planned in

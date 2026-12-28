@@ -13,7 +13,8 @@
 //!
 //! The two `evolve_dir` tests close the loop: NEAT-AI's `Creature.evolveDir`
 //! opens a corpus Refinery published, unchanged, and scores creatures against
-//! it. Only they need `deno` on `PATH`. Without it they print a skip notice
+//! it. A third test has a soak hand its published corpus to the same script.
+//! Only these three need `deno` on `PATH`. Without it they print a skip notice
 //! and pass; set `REFINERY_PARITY_REQUIRED=1` — as
 //! `.github/workflows/parity.yml` does — to make a missing `deno` fail loud
 //! instead.
@@ -32,7 +33,8 @@ use neat_ai_refinery::corpus::RecordShape;
 use neat_ai_refinery::manifest::CallerMetadata;
 use neat_ai_refinery::sample::{sample, SampleRate, SampleRequest};
 use neat_ai_refinery::soak::{
-    CorpusDigest, CorpusRule, SoakError, StoredCorpus, StoredReference, StoredResult,
+    soak, CorpusDigest, CorpusRule, SoakConfig, SoakError, StoredCorpus, StoredReference,
+    StoredResult,
 };
 
 /// Two inputs and one output — twelve bytes a record, as the unit fixtures use.
@@ -681,5 +683,39 @@ fn evolve_dir_rejects_a_corpus_refinery_would_never_publish() {
     assert!(
         stdout.contains("\"consumed\":false"),
         "evolveDir accepted a corpus holding a partial record: {stdout}"
+    );
+}
+
+#[test]
+fn a_soak_hands_its_published_corpus_to_evolve_dir_without_a_stored_reference() {
+    if !deno_available("a_soak_hands_its_published_corpus_to_evolve_dir_without_a_stored_reference")
+    {
+        return;
+    }
+    let temp = TempDir::new("parity-soak-consumer");
+
+    let report = soak(&SoakConfig {
+        workspace: temp.path().to_path_buf(),
+        binary: PathBuf::from(env!("CARGO_BIN_EXE_neat_ai_refinery")),
+        shape: shape(),
+        shards: 2,
+        records_per_shard: 400,
+        rate: SampleRate::new(0.5).expect("a valid rate"),
+        rounds: 1,
+        reference: None,
+        consumer: Some(parity_dir()),
+    })
+    .expect("run the soak with its consumer check");
+
+    let consumer = report
+        .consumer
+        .as_ref()
+        .expect("the consumer check was reported");
+    assert!(consumer.consumed, "{}", consumer.summary);
+    assert!(report.reference.is_none(), "no reference was asked for");
+    let markdown = report.to_markdown();
+    assert!(
+        markdown.contains("evolveDir consumed the published corpus"),
+        "{markdown}"
     );
 }

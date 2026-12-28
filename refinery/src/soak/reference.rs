@@ -445,6 +445,33 @@ mod tests {
     }
 
     #[test]
+    fn refuses_to_read_an_output_that_is_not_committed() {
+        let result = StoredResult {
+            corpus: corpus(),
+            rate: 0.5,
+            source: CorpusDigest { files: Vec::new() },
+            records_read: 800,
+            records_written: 392,
+            output: FileDigest {
+                name: "sample-50.bin".to_string(),
+                bytes: 4704,
+                sha256: String::new(),
+            },
+            stored_as: None,
+        };
+
+        let error = reference(Vec::new())
+            .output(&result)
+            .expect_err("only its checksum is stored");
+        assert!(
+            error
+                .to_string()
+                .contains("is not committed, only its checksum"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn refuses_a_record_that_omits_a_nullable_field() {
         let result = serde_json::json!({
             "corpus": corpus(),
