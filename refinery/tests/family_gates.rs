@@ -24,20 +24,19 @@ const GATED_PATHS: [&str; 6] = [
     ".github/workflows/version-increment.yml",
 ];
 
-/// The guard that must appear twice in the `version-increment` job block —
-/// once for the commit step, once for the fork-report step — or one of the
-/// two has lost its CHANGELOG.md check.
+/// The guard the fork-report step must carry, or it has lost its CHANGELOG.md
+/// check. The commit step names its paths to core's bot-push action instead.
 const CHANGELOG_DIFF_NEEDLE: &str =
     "git diff --quiet -- refinery/Cargo.toml Cargo.lock CHANGELOG.md";
 
-/// The remaining needles the `version-increment` job block must carry so a
+/// The needles the `version-increment` job block must carry so a
 /// bump actually records and releases the CHANGELOG.md entry (Issue #80).
 const CHANGELOG_RELEASE_NEEDLES: [&str; 5] = [
     "PR_NUMBER: ${{ github.event.pull_request.number }}",
     "if [ \"$HEAD_REF\" = \"chore/cargo-upgrade\" ]; then",
     "entry=\"Weekly Cargo dependency update (#${PR_NUMBER}).\"",
     "./scripts/changelog-release.sh CHANGELOG.md \"$manifest_version\" \"$(date -u +%Y-%m-%d)\" \"$entry\"",
-    "git add refinery/Cargo.toml Cargo.lock CHANGELOG.md",
+    "echo \"version=${manifest_version}\" >>\"$GITHUB_OUTPUT\"",
 ];
 
 fn repo_root() -> PathBuf {
@@ -54,8 +53,8 @@ fn workflow(name: &str) -> String {
 }
 
 /// The body of the job named `job` in `yaml`, up to the next job at the same
-/// indentation. Scoping the assertions to one job is the point: a `git rebase`
-/// somewhere else in `ci.yml` must not stand in for the one this job needs.
+/// indentation. Scoping the assertions to one job is the point: a push
+/// step somewhere else in `ci.yml` must not stand in for the one this job needs.
 fn job_block(yaml: &str, job: &str) -> String {
     let header = format!("  {job}:");
     let start = yaml
@@ -188,34 +187,51 @@ fn family_sync_fails_the_run_when_the_copy_had_drifted() {
     }
 }
 
-/// The runner masks the secret, not its base64, so an encoded credential that
-/// is never `::add-mask::`-ed survives any later echo or `set -x` in the log.
-/// `base64 -w0` is GNU-only besides, and this repository runs macOS jobs.
+/// Core's shared action is the only thing that commits and pushes in these two
+/// jobs (NEAT-AI-core#1105). It masks the credential, rebases onto whatever
+/// landed meanwhile, and fails the job when GitHub is unreachable or refuses the
+/// push, so neither job may carry a push of its own.
 #[test]
-fn the_push_credential_is_masked_and_encoded_portably() {
-    for (name, job) in [
-        ("ci.yml", "family-sync"),
-        ("version-increment.yml", "version-increment"),
+fn the_family_jobs_push_through_cores_shared_action() {
+    for (name, job, paths) in [
+        (
+            "ci.yml",
+            "family-sync",
+            [
+                "scripts/runlib.sh",
+                "scripts/cargo-build-cleanup.sh",
+                "scripts/family-pins.sh",
+            ],
+        ),
+        (
+            "version-increment.yml",
+            "version-increment",
+            ["refinery/Cargo.toml", "Cargo.lock", "CHANGELOG.md"],
+        ),
     ] {
         let block = job_block(&workflow(name), job);
-        assert!(
-            block.contains("echo \"::add-mask::${credential}\""),
-            "{name}:{job} must mask the encoded credential"
-        );
-        assert!(
-            block.contains("base64 | tr -d"),
-            "{name}:{job} must encode with `base64 | tr -d`"
-        );
-        // The comment above the command names `base64 -w0` to explain why it
-        // is not used, so only executable lines are searched for it.
-        let gnu_only = block
+        let push = block
+            .split("- name: ")
+            .find(|step| step.contains("uses: stSoftwareAU/NEAT-AI-core/.github/actions/bot-push@"))
+            .unwrap_or_else(|| panic!("{name}:{job} must push through core's bot-push action"));
+        let (_, listed) = push
+            .split_once("add-paths: >-\n")
+            .unwrap_or_else(|| panic!("{name}:{job} must name the paths it commits"));
+        let committed: Vec<&str> = listed
             .lines()
-            .filter(|line| !line.trim_start().starts_with('#'))
-            .any(|line| line.contains("base64 -w0"));
-        assert!(
-            !gnu_only,
-            "{name}:{job} runs `base64 -w0`, which is GNU-only — this repository runs macOS jobs"
+            .map(str::trim)
+            .take_while(|line| !line.contains(':'))
+            .collect();
+        assert_eq!(
+            committed, paths,
+            "{name}:{job} must commit these paths and no others"
         );
+        for own in ["git push", "git commit", "git rebase", "base64"] {
+            assert!(
+                !block.contains(own),
+                "{name}:{job} must leave `{own}` to core's bot-push action"
+            );
+        }
     }
 }
 
@@ -254,10 +270,6 @@ fn version_increment_drives_the_bump_script_with_the_lockfile() {
         "the bump job must call auto-version.sh with the manifest, the base version and the \
          lockfile, so Cargo.lock does not drift from Cargo.toml"
     );
-    assert!(
-        block.contains("git rebase \"origin/${HEAD_REF}\""),
-        "the bump job must rebase before pushing — family-sync pushes to the same branch"
-    );
 }
 
 #[test]
@@ -272,20 +284,6 @@ fn every_checkout_in_the_family_workflows_refuses_to_persist_credentials() {
              persisted token is readable by every later step"
         );
     }
-}
-
-#[test]
-fn family_sync_rebases_before_it_pushes_a_refresh() {
-    let block = job_block(&workflow("ci.yml"), "family-sync");
-    assert!(
-        block.contains("git rebase \"origin/${HEAD_REF}\""),
-        "family-sync must rebase before pushing — the version-increment workflow pushes to the \
-         same branch"
-    );
-    assert!(
-        block.contains("git add scripts/runlib.sh"),
-        "family-sync must commit only the synced script"
-    );
 }
 
 #[test]
@@ -369,9 +367,7 @@ fn changelog_release_gaps(block: &str) -> Vec<&'static str> {
             gaps.push(needle);
         }
     }
-    // The commit step and the fork-report step each carry their own copy of
-    // the guard, so a single occurrence means one of the two lost it.
-    if block.matches(CHANGELOG_DIFF_NEEDLE).count() < 2 {
+    if !block.contains(CHANGELOG_DIFF_NEEDLE) {
         gaps.push(CHANGELOG_DIFF_NEEDLE);
     }
     gaps
@@ -396,13 +392,10 @@ fn changelog_release_gaps_catches_every_missing_needle() {
         );
     }
 
-    // Removing just one of the diff needle's two occurrences must still be
-    // caught — the commit step and the fork-report step each need their own.
-    let broken_once = block.replacen(CHANGELOG_DIFF_NEEDLE, "", 1);
     assert_eq!(
-        changelog_release_gaps(&broken_once),
+        changelog_release_gaps(&block.replace(CHANGELOG_DIFF_NEEDLE, "")),
         vec![CHANGELOG_DIFF_NEEDLE],
-        "removing one of the two diff-guard occurrences must still be reported"
+        "a fork-report step without its diff guard must be reported"
     );
 }
 

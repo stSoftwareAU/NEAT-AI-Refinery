@@ -10,6 +10,12 @@ whenever that version moves; see `CONTRIBUTING.md` for how entries are added.
 
 ## [Unreleased]
 
+### Changed
+
+- **The bot's commits go through core's shared `bot-push` action
+  (NEAT-AI-core#1105).** `family-sync` and `version-increment` each had their
+  own copy of the commit and push.
+
 ## [0.1.19] - 2026-12-28
 
 ### Changed
