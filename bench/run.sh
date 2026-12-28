@@ -2,15 +2,16 @@
 # Refinery benchmark — throughput, peak RSS and output size (issue #14).
 #
 # One run on one host: each transform measured over the same synthetic corpus
-# through the release binary, and the Deno sampler GRQ shipped measured beside
-# it for comparison. Everything it needs is checked first and a missing tool is
-# a failure, never a skip: a benchmark that quietly measured half of itself
-# would be worse evidence than none.
+# through the release binary, and compared with the stored results of the
+# retired Deno sampler (parity/golden/). No Deno is needed. A run at inputs with
+# no stored result fails, naming them, unless --no-reference is passed.
 #
 # Usage:
 #   ./bench/run.sh                          # production shape, 8×20000 records, rate 0.05
 #   ./bench/run.sh --repeats 5              # any benchmark option is passed through
-#   ./bench/run.sh --min-speedup 1.5        # fail unless Refinery beats the Deno sampler
+#   ./bench/run.sh --shards 4 --records 10000 --min-speedup 0.75
+#                                           # fail below 0.75× the stored sampler's records/s;
+#                                           # needs a stored timing from this os and arch
 #   ./bench/run.sh --baseline docs/evidence/bench-linux-aarch64.json
 #
 # The build output is reclaimed by scripts/cargo-build-cleanup.sh when the run
@@ -32,19 +33,6 @@ fi
 
 echo "Refinery benchmark"
 echo "=================="
-
-if ! command -v deno &>/dev/null; then
-  echo "deno is required — the benchmark compares Refinery against the Deno sampler." >&2
-  echo "Install it (https://docs.deno.com/runtime/getting_started/installation/)," >&2
-  echo "or pass --no-reference to capture Refinery's numbers alone." >&2
-  # --no-reference is an explicit operator decision, so honour it without deno.
-  case " $* " in
-    *" --no-reference "*) ;;
-    *) exit 1 ;;
-  esac
-else
-  deno --version | head -1
-fi
 
 # The examples locate the binary through this variable, so point it at the build output (Issue #92).
 export NEAT_AI_REFINERY_BINARY_PATH="${NEAT_AI_REFINERY_BINARY_PATH:-$CARGO_TARGET_DIR/release/neat_ai_refinery}"

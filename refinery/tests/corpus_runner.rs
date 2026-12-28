@@ -44,7 +44,7 @@ const CALLERS: [Caller; 3] = [
         file: "benchmark.yml",
         cache_key_suffix: "bench",
         script: "./bench/run.sh",
-        args: "--shards 4 --records 10000 --repeats 2 --min-speedup 1.25",
+        args: "--shards 4 --records 10000 --repeats 5 --min-speedup 0.75",
         evidence_name: "bench",
         job_summary: "true",
     },

@@ -17,6 +17,10 @@
 //! Each case copies the real scripts into a fixture repository under a temp
 //! directory and runs them with `cargo` and `deno` shims first on `PATH`, so
 //! the test never touches the real checkout's build output or a real toolchain.
+//!
+//! The same fixture holds the entry points to their Deno requirement: the bench
+//! and a soak without `--consumer` never run `deno`, and a `--consumer` soak
+//! refuses to start without it.
 
 // The shared helpers serve several test binaries; not every one uses all of them.
 #[allow(dead_code)]
@@ -24,7 +28,7 @@ mod common;
 
 use common::TempDir;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -67,9 +71,11 @@ case "${1-}" in
 esac
 "#;
 
-/// Answers the three `deno` calls the parity harness makes and nothing else.
+/// Logs every invocation, then answers the `--version` call and the `fmt`,
+/// `lint` and `check` calls of the parity harness, and nothing else.
 const DENO_SHIM: &str = r#"#!/usr/bin/env bash
 set -euo pipefail
+printf '%s\n' "$*" >> "$NEAT_TEST_FIXTURE/deno-invocations.log"
 case "${1-}" in
   --version) echo "deno 0.0.0 (shim)" ;;
   fmt|lint|check) exit 0 ;;
@@ -206,6 +212,34 @@ impl Fixture {
         text.lines().map(Invocation::parse).collect()
     }
 
+    /// The arguments of every logged `deno` invocation, one string each.
+    fn deno_invocations(&self) -> Vec<String> {
+        let text =
+            fs::read_to_string(self.root.join("deno-invocations.log")).unwrap_or_default();
+        text.lines().map(str::to_owned).collect()
+    }
+
+    /// Replaces the caller's `PATH` with the shims and a mirror of every tool
+    /// on it except `deno`, so a host with Deno installed anywhere still runs
+    /// the script without one.
+    fn path_without_deno(&self) -> String {
+        fs::remove_file(self.shim.join("deno")).expect("remove the deno shim");
+        let tools = self.base.join("tools");
+        fs::create_dir_all(&tools).expect("create the tool mirror");
+        for dir in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()) {
+            let Ok(entries) = fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                if entry.file_name() != "deno" {
+                    // The first directory on `PATH` wins, so a clash is skipped.
+                    let _ = symlink(entry.path(), tools.join(entry.file_name()));
+                }
+            }
+        }
+        format!("{}:{}", self.shim.display(), tools.display())
+    }
+
     /// The first logged `cargo <subcommand>` invocation.
     fn invocation(&self, subcommand: &str) -> Invocation {
         self.invocations()
@@ -309,6 +343,62 @@ fn bench_builds_and_runs_in_a_scratch_target_that_is_reclaimed() {
     assert_eq!(
         banners, 1,
         "the banner must print once, not once before and once after the re-exec; stdout was:\n{stdout}"
+    );
+}
+
+#[test]
+fn bench_and_soak_compare_with_stored_results_without_running_deno() {
+    for (label, script) in [("bench-no-deno", BENCH), ("soak-no-deno", SOAK)] {
+        let fixture = Fixture::new(label, &[script]);
+        let output = fixture.run(script, &[], &[]);
+        assert!(
+            output.status.success(),
+            "{script} without --no-reference must succeed; {}",
+            describe(&output)
+        );
+        fixture.invocation("run");
+        assert_eq!(
+            fixture.deno_invocations(),
+            Vec::<String>::new(),
+            "{script} must not run deno"
+        );
+    }
+}
+
+#[test]
+fn soak_consumer_check_runs_deno() {
+    let fixture = Fixture::new("soak-consumer", &[SOAK]);
+    let output = fixture.run(SOAK, &["--consumer"], &[]);
+    assert!(
+        output.status.success(),
+        "soak/run.sh --consumer must succeed when deno is present; {}",
+        describe(&output)
+    );
+    assert_eq!(fixture.deno_invocations(), ["--version"]);
+}
+
+#[test]
+fn soak_consumer_check_without_deno_fails_before_building() {
+    let fixture = Fixture::new("soak-consumer-no-deno", &[SOAK]);
+    let path = fixture.path_without_deno();
+    let output = fixture.run(SOAK, &["--consumer"], &[("PATH", path.as_str())]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "soak/run.sh --consumer without deno must fail; {}",
+        describe(&output)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("deno is required"),
+        "the failure must name deno; stderr was:\n{stderr}"
+    );
+    assert!(
+        !fixture
+            .invocations()
+            .iter()
+            .any(|call| matches!(call.subcommand(), "build" | "run")),
+        "the soak must stop before cargo builds or runs anything"
     );
 }
 
