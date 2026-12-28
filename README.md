@@ -854,11 +854,12 @@ flowchart LR
 ```
 
 Every third-party `uses:` reference is pinned to a 40-character commit SHA with
-a trailing `# <version>` comment, and container images are pinned by `sha256:`
-digest alongside the `:<version>` tag that digest was resolved from
-(`semgrep/semgrep:1.86.0@sha256:…`). The digest is what actually runs; the tag
-is what a dependency updater resolves before rewriting the digest, so a tagless
-pin would silently freeze. `refinery/tests/workflow_pins.rs` enforces both on
+a trailing `# <version>` comment. No workflow runs a container of its own now
+that the Semgrep job uses NEAT-AI-core's action; one that does must pin its image
+by `sha256:` digest alongside the `:<version>` tag that digest was resolved from
+(`owner/image:1.2.3@sha256:…`). The digest is what actually runs; the tag is
+what a dependency updater resolves before rewriting the digest, so a tagless pin
+would silently freeze. `refinery/tests/workflow_pins.rs` enforces both on
 every `cargo test` run, so an unpinned action fails the build rather than a
 review. NEAT-AI-core's reusable workflows are pinned too, because the one
 `deno-pin-sync.yml` calls receives this repository's push credentials.
