@@ -65,11 +65,12 @@ jobs:
           repository: ${{ github.event.pull_request.head.repo.full_name }}
           ref: ${{ github.event.pull_request.head.ref }}
           fetch-depth: 0
-          # The push token is never persisted into .git/config, where any later
-          # build script could read it; it is supplied per command instead.
+          # No token is persisted into .git/config, where any later build script
+          # could read it; core's bot-push action supplies its own per command.
           persist-credentials: false
 
       - name: Bump the patch version when this PR has not already, and release CHANGELOG.md
+        id: bump
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -116,42 +117,21 @@ jobs:
             entry="Weekly Cargo dependency update (#${PR_NUMBER})."
           fi
           ./scripts/changelog-release.sh CHANGELOG.md "$manifest_version" "$(date -u +%Y-%m-%d)" "$entry"
+          echo "version=${manifest_version}" >>"$GITHUB_OUTPUT"
 
       - name: Commit and push the bump
         if: github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          PUSH_TOKEN: ${{ secrets.ACTIONS_PUSH || secrets.GITHUB_TOKEN }}
-          HAS_PUSH_PAT: ${{ secrets.ACTIONS_PUSH != '' }}
-        run: |
-          set -euo pipefail
-          if git diff --quiet -- refinery/Cargo.toml Cargo.lock CHANGELOG.md; then
-            echo "Version is already ahead of the base branch and CHANGELOG.md is released — nothing to commit"
-            exit 0
-          fi
-          # Which token pushed decides whether the new commit re-runs CI, so
-          # say it rather than leaving the fallback silent.
-          if [ "$HAS_PUSH_PAT" = "true" ]; then
-            echo "Pushing with ACTIONS_PUSH — the bump commit will start its own CI run"
-          else
-            echo "Pushing with GITHUB_TOKEN — the bump commit starts no CI run; re-run CI before merging"
-          fi
-          version="$(./scripts/auto-version.sh --print refinery/Cargo.toml)"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add refinery/Cargo.toml Cargo.lock CHANGELOG.md
-          git commit -m "🪒 auto-increment crate version to ${version}"
-          # `base64 | tr -d '\n'` rather than GNU-only `base64 -w0`, and the
-          # encoded credential is masked: the runner's masker knows the secret,
-          # not its base64, so an unmasked value would survive any later echo.
-          credential="$(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 | tr -d '\n')"
-          echo "::add-mask::${credential}"
-          # The family-sync job pushes to this same branch, so rebase onto
-          # whatever landed while this job ran rather than clobbering it.
-          git fetch --no-tags origin "+refs/heads/${HEAD_REF}:refs/remotes/origin/${HEAD_REF}"
-          git rebase "origin/${HEAD_REF}"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${credential}" \
-            push origin "HEAD:${HEAD_REF}"
+        uses: stSoftwareAU/NEAT-AI-core/.github/actions/bot-push@6cecdd36dbd6706e423c9ab640fc34e14858c074  # v0.50.0
+        with:
+          branch: ${{ github.event.pull_request.head.ref }}
+          commit-message: "🪒 auto-increment crate version to ${{ steps.bump.outputs.version }}"
+          add-paths: >-
+            refinery/Cargo.toml
+            Cargo.lock
+            CHANGELOG.md
+          app-client-id: ${{ secrets.ACTIONS_PUSH_APP_CLIENT_ID }}
+          app-private-key: ${{ secrets.ACTIONS_PUSH_APP_PRIVATE_KEY }}
+          push-pat: ${{ secrets.ACTIONS_PUSH }}
 
       - name: Report a bump that cannot be pushed to a fork
         if: github.event.pull_request.head.repo.full_name != github.repository

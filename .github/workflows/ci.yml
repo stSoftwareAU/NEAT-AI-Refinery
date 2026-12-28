@@ -233,8 +233,8 @@ jobs:
           repository: ${{ github.event.pull_request.head.repo.full_name }}
           ref: ${{ github.event.pull_request.head.ref }}
           fetch-depth: 0
-          # The push token is never persisted into .git/config, where any later
-          # build script could read it; it is supplied per command instead.
+          # No token is persisted into .git/config, where any later build script
+          # could read it; core's bot-push action supplies its own per command.
           persist-credentials: false
 
       - name: Fetch and refresh the canonical scripts
@@ -245,35 +245,17 @@ jobs:
         if: >-
           steps.compare.outputs.drifted == 'true'
           && github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          PUSH_TOKEN: ${{ secrets.ACTIONS_PUSH || secrets.GITHUB_TOKEN }}
-          HAS_PUSH_PAT: ${{ secrets.ACTIONS_PUSH != '' }}
-        run: |
-          set -euo pipefail
-          # Which token pushed decides whether the new commit re-runs CI, so
-          # say it rather than leaving the fallback silent.
-          if [ "$HAS_PUSH_PAT" = "true" ]; then
-            echo "Pushing with ACTIONS_PUSH — the refreshed commit will start its own CI run"
-          else
-            echo "Pushing with GITHUB_TOKEN — the refreshed commit starts no CI run; re-run this workflow"
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add scripts/runlib.sh scripts/cargo-build-cleanup.sh scripts/family-pins.sh
-          git commit -m "🪒 sync the canonical scripts from NEAT-AI-core Develop"
-          # `base64 | tr -d '\n'` rather than GNU-only `base64 -w0`, and the
-          # encoded credential is masked: the runner's masker knows the secret,
-          # not its base64, so an unmasked value would survive any later echo.
-          credential="$(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 | tr -d '\n')"
-          echo "::add-mask::${credential}"
-          # The version-increment workflow pushes to this same branch, so
-          # rebase onto whatever landed while this job ran rather than
-          # clobbering it.
-          git fetch --no-tags origin "+refs/heads/${HEAD_REF}:refs/remotes/origin/${HEAD_REF}"
-          git rebase "origin/${HEAD_REF}"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${credential}" \
-            push origin "HEAD:${HEAD_REF}"
+        uses: stSoftwareAU/NEAT-AI-core/.github/actions/bot-push@6cecdd36dbd6706e423c9ab640fc34e14858c074  # v0.50.0
+        with:
+          branch: ${{ github.event.pull_request.head.ref }}
+          commit-message: "🪒 sync the canonical scripts from NEAT-AI-core Develop"
+          add-paths: >-
+            scripts/runlib.sh
+            scripts/cargo-build-cleanup.sh
+            scripts/family-pins.sh
+          app-client-id: ${{ secrets.ACTIONS_PUSH_APP_CLIENT_ID }}
+          app-private-key: ${{ secrets.ACTIONS_PUSH_APP_PRIVATE_KEY }}
+          push-pat: ${{ secrets.ACTIONS_PUSH }}
 
       # Drift is a failure even once it has been corrected. The refreshed copy
       # is pushed, not gated: `shell-checks` ran against the bytes this PR

@@ -12,6 +12,12 @@ whenever that version moves; see `CONTRIBUTING.md` for how entries are added.
 
 ## [0.1.20] - 2026-12-28
 
+### Changed
+
+- **The bot's commits go through core's shared `bot-push` action
+  (NEAT-AI-core#1105).** `family-sync` and `version-increment` each had their
+  own copy of the commit and push.
+
 ### Security
 
 - **The Semgrep check now runs NEAT-AI-core's shared scan (NEAT-AI-core#1106).**
