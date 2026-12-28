@@ -257,25 +257,25 @@ impl BenchReport {
         }
         out.push('\n');
 
-        let origin = self
-            .reference
-            .as_ref()
-            .and_then(|reference| reference.stored.as_ref());
+        let stored = self.reference.as_ref().and_then(|reference| {
+            let origin = reference.stored.as_ref()?;
+            Some(origin.sentence(&reference.result.peak_rss_method))
+        });
         if let Some(speedup) = self.sample_speedup() {
             out.push_str(&format!(
                 "Refinery reads {speedup:.1}× the records a second the Deno sampler {}",
-                if origin.is_some() { "did" } else { "does" },
+                if stored.is_some() { "did" } else { "does" },
             ));
             match self.peak_rss_share() {
                 Some(share) => out.push_str(&format!(", at {share:.2}× its peak RSS.\n")),
                 None => out.push_str(".\n"),
             }
         }
-        if let Some(origin) = origin {
-            out.push_str(&format!("\n{}\n", origin.sentence()));
+        if let Some(sentence) = stored {
+            out.push_str(&format!("\n{sentence}\n"));
         }
         out.push_str(&format!(
-            "\nPeak RSS is sampled — method `{}`.\n",
+            "\nThis run's peak RSS is sampled — method `{}`.\n",
             self.cases
                 .first()
                 .map_or("none", |case| case.peak_rss_method.as_str()),
@@ -353,7 +353,26 @@ mod tests {
             .expect_err("a 4× run must not clear an 8× gate");
         assert!(matches!(error, BenchError::Regression { .. }), "{error:?}");
         assert!((report.check_speedup(2.0).expect("clears a 2× gate") - 4.0).abs() < 1e-9);
-        assert!(report.to_markdown().contains("`abc123`"));
+        let markdown = report.to_markdown();
+        assert!(markdown.contains("`abc123`"), "{markdown}");
+        assert!(markdown.contains("the Deno sampler did"), "{markdown}");
+    }
+
+    #[test]
+    fn a_peak_stored_by_another_method_is_told_apart_from_this_runs() {
+        let mut reference = stored(4_000);
+        reference.result.peak_rss_method = "ps-rss-sampled".to_string();
+
+        let markdown = report(Some(reference)).to_markdown();
+
+        assert!(
+            markdown.contains("peak RSS method `ps-rss-sampled`"),
+            "{markdown}"
+        );
+        assert!(
+            markdown.contains("This run's peak RSS is sampled — method `proc-vmhwm`"),
+            "{markdown}"
+        );
     }
 
     #[test]

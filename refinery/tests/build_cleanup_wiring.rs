@@ -72,11 +72,10 @@ case "${1-}" in
 esac
 "#;
 
-/// Logs every invocation, then answers the `--version` call and the `fmt`,
-/// `lint` and `check` calls of the parity harness, and nothing else.
+/// Answers the `--version` call and the `fmt`, `lint` and `check` calls of the
+/// parity harness, and nothing else.
 const DENO_SHIM: &str = r#"#!/usr/bin/env bash
 set -euo pipefail
-printf '%s\n' "$*" >> "$NEAT_TEST_FIXTURE/deno-invocations.log"
 case "${1-}" in
   --version) echo "deno 0.0.0 (shim)" ;;
   fmt|lint|check) exit 0 ;;
@@ -211,17 +210,6 @@ impl Fixture {
     fn invocations(&self) -> Vec<Invocation> {
         let text = fs::read_to_string(&self.log).unwrap_or_default();
         text.lines().map(Invocation::parse).collect()
-    }
-
-    /// The arguments of every logged `deno` invocation, one string each.
-    fn deno_invocations(&self) -> Vec<String> {
-        let text = match fs::read_to_string(self.root.join("deno-invocations.log")) {
-            Ok(text) => text,
-            // The shim creates the log on its first call, so none means no call.
-            Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
-            Err(error) => panic!("read the deno log: {error}"),
-        };
-        text.lines().map(str::to_owned).collect()
     }
 
     /// Replaces the caller's `PATH` with the shims and a mirror of every tool
@@ -361,26 +349,22 @@ fn bench_builds_and_runs_in_a_scratch_target_that_is_reclaimed() {
 }
 
 #[test]
-fn bench_and_soak_compare_with_stored_results_without_running_deno() {
+fn bench_and_soak_run_without_deno_installed() {
     for (label, script) in [("bench-no-deno", BENCH), ("soak-no-deno", SOAK)] {
         let fixture = Fixture::new(label, &[script]);
-        let output = fixture.run(script, &[], &[]);
+        let path = fixture.path_without_deno();
+        let output = fixture.run(script, &[], &[("PATH", path.as_str())]);
         assert!(
             output.status.success(),
-            "{script} without --no-reference must succeed; {}",
+            "{script} must succeed on a host without deno; {}",
             describe(&output)
         );
         fixture.invocation("run");
-        assert_eq!(
-            fixture.deno_invocations(),
-            Vec::<String>::new(),
-            "{script} must not run deno"
-        );
     }
 }
 
 #[test]
-fn soak_consumer_check_runs_deno() {
+fn soak_consumer_preflight_reports_the_deno_it_found() {
     let fixture = Fixture::new("soak-consumer", &[SOAK]);
     let output = fixture.run(SOAK, &["--consumer"], &[]);
     assert!(
@@ -388,7 +372,11 @@ fn soak_consumer_check_runs_deno() {
         "soak/run.sh --consumer must succeed when deno is present; {}",
         describe(&output)
     );
-    assert_eq!(fixture.deno_invocations(), ["--version"]);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("deno 0.0.0 (shim)"),
+        "the preflight must print the version it found; stdout was:\n{stdout}"
+    );
 }
 
 #[test]

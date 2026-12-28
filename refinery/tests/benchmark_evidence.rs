@@ -342,7 +342,7 @@ fn compares_refinery_against_the_stored_reference_and_gates_on_it() {
     assert!(markdown.contains("| typescript |"), "{markdown}");
     for named in [
         "`parity/grq_sampler.ts` at commit `08a6e8c0e757635a3175450155844617699c40c0`",
-        "`linux`/`aarch64` (6 cpus)",
+        "`linux`/`aarch64` (6 cpus, peak RSS method `proc-vmhwm`)",
         "docs/evidence/soak-linux-aarch64-consumer.json",
     ] {
         assert!(markdown.contains(named), "{named} is missing: {markdown}");
@@ -465,6 +465,7 @@ fn committed_evidence_that_measured_its_reference_still_loads() {
     assert!(reference.stored.is_none(), "it was measured in that run");
     let markdown = committed.to_markdown();
     assert!(!markdown.contains("stored result"), "{markdown}");
+    assert!(markdown.contains("the Deno sampler does"), "{markdown}");
     assert!(Comparison::of(&committed, &committed, 0.25)
         .expect("comparable with itself")
         .is_clean());

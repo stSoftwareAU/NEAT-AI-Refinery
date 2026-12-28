@@ -143,13 +143,14 @@ pub struct StoredOrigin {
 }
 
 impl StoredOrigin {
-    /// The sentence a report states the origin in.
+    /// The sentence a report states the origin in. `peak_rss_method` is how the
+    /// stored peak was obtained, which another host may do differently.
     #[must_use]
-    pub fn sentence(&self) -> String {
+    pub fn sentence(&self, peak_rss_method: &str) -> String {
         format!(
             "The `typescript` row was not measured in this run: it is the stored result of the \
              retired Deno sampler (`{}` at commit `{}`), with its last measured timing from \
-             `{}`/`{}` ({} cpus) — {}.",
+             `{}`/`{}` ({} cpus, peak RSS method `{peak_rss_method}`) — {}.",
             self.script,
             self.commit,
             self.host.os,
@@ -169,7 +170,7 @@ struct Provenance {
     commit: String,
 }
 
-/// Whether `name` can only be a file directly inside the reference directory:
+/// Whether `name` can only be an entry directly inside the reference directory:
 /// ASCII letters, digits, `-`, `_` and `.`, not starting with a `.`.
 fn is_plain_file_name(name: &str) -> bool {
     !name.is_empty()
@@ -308,7 +309,7 @@ impl StoredReference {
     ///
     /// Returns [`SoakError::Io`] when the file cannot be read and
     /// [`SoakError::Invariant`] when none is committed, its name is not a
-    /// plain file name, or its size or SHA-256 is not the recorded one.
+    /// plain file name, it is not a regular file, or its size or SHA-256 is not the recorded one.
     pub fn output(&self, result: &StoredResult) -> Result<Vec<u8>, SoakError> {
         let name = result.stored_as.as_ref().ok_or_else(|| {
             SoakError::invariant(
@@ -326,6 +327,14 @@ impl StoredReference {
             ));
         }
         let path = self.directory.join(name);
+        // Not followed: a link here could lead out of the directory.
+        let found = fs::symlink_metadata(&path).map_err(|e| SoakError::io(&path, e))?;
+        if !found.is_file() {
+            return Err(SoakError::invariant(
+                CHECK,
+                format!("{} is not a regular file", path.display()),
+            ));
+        }
         let bytes = fs::read(&path).map_err(|e| SoakError::io(&path, e))?;
         if bytes.len() as u64 != result.output.bytes {
             return Err(SoakError::invariant(
@@ -515,14 +524,15 @@ mod tests {
             taken_from: "CI run 7".to_string(),
         };
         assert_eq!(
-            origin.sentence(),
+            origin.sentence("ps-rss-sampled"),
             "The `typescript` row was not measured in this run: it is the stored result of the \
              retired Deno sampler (`parity/grq_sampler.ts` at commit `abc123`), with its last \
-             measured timing from `macos`/`aarch64` (4 cpus) — CI run 7."
+             measured timing from `macos`/`aarch64` (4 cpus, peak RSS method `ps-rss-sampled`) — \
+             CI run 7."
         );
 
         origin.host.cpu_count = None;
-        assert!(origin.sentence().contains("(unknown cpus)"));
+        assert!(origin.sentence("ps-rss-sampled").contains("(unknown cpus,"));
     }
 
     #[test]

@@ -1,7 +1,8 @@
 //! Timing and peak-memory measurement of one sampler run.
 //!
 //! Every run is measured by the *same* code, as a child process, so the
-//! throughput and peak-RSS numbers in a report can be compared. Peak
+//! throughput and peak-RSS numbers of runs on one host can be compared. A
+//! stored reference may come from another host, which the report names. Peak
 //! memory is sampled rather than instrumented: on Linux the kernel's own
 //! high-water mark (`VmHWM`) is read, and elsewhere `ps` is polled and the
 //! largest sample kept. The method used is recorded beside the number so a

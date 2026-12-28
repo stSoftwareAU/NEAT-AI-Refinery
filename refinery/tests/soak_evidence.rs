@@ -313,11 +313,15 @@ fn a_soak_run_compares_refinery_with_the_stored_reference() {
     assert!(markdown.contains("| typescript |"), "{markdown}");
     for named in [
         "`parity/grq_sampler.ts` at commit `08a6e8c0e757635a3175450155844617699c40c0`",
-        "`linux`/`aarch64` (6 cpus)",
+        "`linux`/`aarch64` (6 cpus, peak RSS method `proc-vmhwm`)",
         "docs/evidence/soak-linux-aarch64-consumer.json",
     ] {
         assert!(markdown.contains(named), "{named} is missing: {markdown}");
     }
+    assert!(
+        markdown.contains("This run's peak RSS is sampled"),
+        "{markdown}"
+    );
     assert!(report.consumer.is_none(), "no consumer check was asked for");
 }
 

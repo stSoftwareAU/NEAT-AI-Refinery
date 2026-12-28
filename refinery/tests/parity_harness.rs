@@ -624,6 +624,20 @@ fn an_unreadable_stored_reference_is_refused() {
         }
     }
 
+    // The same bytes, so only the link itself can be what is refused.
+    #[cfg(unix)]
+    {
+        let linked = copy_of_stored(&temp.path().join("linked"));
+        let outside = temp.path().join("outside.bin");
+        fs::rename(linked.join(name), &outside).expect("move the output outside");
+        std::os::unix::fs::symlink(&outside, linked.join(name)).expect("link to it");
+        let detail = load_refusal(&linked);
+        assert!(
+            detail.contains(name) && detail.contains("is not a regular file"),
+            "{detail}"
+        );
+    }
+
     let malformed = copy_of_stored(&temp.path().join("malformed"));
     fs::write(malformed.join("reference.json"), "{").expect("truncate the index");
     let error = StoredReference::load(&malformed).expect_err("half an index is not a reference");

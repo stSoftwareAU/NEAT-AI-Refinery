@@ -146,11 +146,12 @@ impl SoakReport {
                     .map_or_else(|| "—".to_string(), |kept| kept.to_string()),
             ));
         }
-        if let Some(origin) = &self.reference_origin {
-            out.push_str(&format!("\n{}\n", origin.sentence()));
+        if let (Some(reference), Some(origin)) = (&self.reference, &self.reference_origin) {
+            let sentence = origin.sentence(&reference.peak_rss_method);
+            out.push_str(&format!("\n{sentence}\n"));
         }
         out.push_str(&format!(
-            "\nPeak RSS is sampled — method `{}`.\n\n",
+            "\nThis run's peak RSS is sampled — method `{}`.\n\n",
             self.rounds
                 .first()
                 .map_or("none", |round| round.measurement.peak_rss_method.as_str()),
