@@ -10,6 +10,8 @@ whenever that version moves; see `CONTRIBUTING.md` for how entries are added.
 
 ## [Unreleased]
 
+## [0.1.19] - 2026-12-28
+
 ### Changed
 
 - **`scripts/auto-version.sh` is now NEAT-AI-core's copy (NEAT-AI-core#1104).**
