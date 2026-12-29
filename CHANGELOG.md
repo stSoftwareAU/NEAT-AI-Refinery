@@ -10,6 +10,13 @@ whenever that version moves; see `CONTRIBUTING.md` for how entries are added.
 
 ## [Unreleased]
 
+### Security
+
+- **The secret scan is now NEAT-AI-core's shared one (NEAT-AI-core#1116).**
+  `gitleaks.yml` calls core's action, so the whole family runs one pinned
+  gitleaks version (now 8.30.1) and Dependabot moves it. A scan that cannot see
+  the pull request's commits, or that has no rules, fails.
+
 ## [0.1.20] - 2026-12-28
 
 ### Changed
