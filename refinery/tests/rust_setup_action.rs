@@ -128,8 +128,8 @@ fn the_composite_action_ships_the_shared_setup_block() {
 fn no_rust_workflow_checkout_persists_the_token() {
     // The checkout is the one part of the setup block the composite action
     // cannot own, so the policy that made it worth centralising is gated here
-    // instead. Workflows that push back with the token — `gitleaks.yml` fetches
-    // the base ref — are not part of this set and keep their own policy.
+    // instead. Workflows that do not set up Rust are not part of this set and
+    // keep their own policy.
     let mut offenders = Vec::new();
     for path in workflow_files() {
         let yaml = fs::read_to_string(&path).expect("workflow is readable");
