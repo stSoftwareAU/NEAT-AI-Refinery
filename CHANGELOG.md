@@ -10,6 +10,8 @@ whenever that version moves; see `CONTRIBUTING.md` for how entries are added.
 
 ## [Unreleased]
 
+## [0.1.22] - 2026-12-31
+
 ### Security
 
 - **The secret scan is now NEAT-AI-core's shared one (NEAT-AI-core#1116).**
