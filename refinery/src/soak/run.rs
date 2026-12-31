@@ -32,11 +32,8 @@ pub struct SoakConfig {
     pub rounds: usize,
     /// The stored reference directory (`parity/golden`), to compare with.
     pub reference: Option<PathBuf>,
-    /// The `parity/` directory holding `evolve_dir.ts`, to also run NEAT-AI's
-    /// `evolveDir` over the published corpus with Deno.
-    ///
-    /// NEAT-AI fetches its WASM bundle from `jsr.io` the first time it runs on
-    /// a host, so this needs network access on a cold machine.
+    /// The `evolve_dir` program of `parity/`, to also have NEAT-AI evolve and
+    /// train a creature on the published corpus.
     pub consumer: Option<PathBuf>,
 }
 
@@ -113,7 +110,7 @@ pub fn soak(config: &SoakConfig) -> Result<SoakReport, SoakError> {
     let consumer = config
         .consumer
         .as_deref()
-        .map(|parity| check_consumer(parity, &output, &logs, config))
+        .map(|program| check_consumer(program, &output, &logs, config))
         .transpose()?;
 
     let atomic_publication = check_atomic_publication(&output, workspace, &logs, config)?;
@@ -189,25 +186,14 @@ fn check_against_stored(
     Ok(())
 }
 
-/// Re-runs NEAT-AI's `evolveDir` over the corpus Refinery published.
+/// Has NEAT-AI evolve and train a creature on the corpus Refinery published.
 fn check_consumer(
-    parity: &Path,
+    program: &Path,
     output: &Path,
     logs: &Path,
     config: &SoakConfig,
 ) -> Result<ConsumerCheck, SoakError> {
-    let command = MeasuredCommand::new("evolve-dir", "deno", logs)
-        .current_dir(parity)
-        .args([
-            "run",
-            "--allow-read",
-            "--allow-write",
-            "--allow-env",
-            "--allow-run",
-            "--allow-sys",
-            "--allow-net=jsr.io",
-            "evolve_dir.ts",
-        ])
+    let command = MeasuredCommand::new("evolve-dir", program, logs)
         .arg("--corpus")
         .arg(output)
         .args(["--inputs", &config.shape.inputs().to_string()])

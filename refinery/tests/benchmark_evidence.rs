@@ -10,7 +10,7 @@
 //! text.
 //!
 //! The comparison is with the stored results of the retired Deno sampler in
-//! `parity/golden`, so nothing here needs Deno.
+//! `parity/golden`.
 
 // The shared helpers serve several test binaries; not every one uses all of them.
 #[allow(dead_code)]

@@ -4,14 +4,13 @@ name: Parity Harness
 #
 # Compares Refinery's sampler with the stored results of the retired port of
 # GRQ's `Sampler.ts` (parity/golden/) over the same fixture corpora, holding it
-# to the invariants a caller depends on, then proves NEAT-AI's `evolveDir` can
-# consume a Refinery-published corpus unchanged. It runs on PRs against any
-# base branch rather than only the ones `ci.yml` covers.
+# to the invariants a caller depends on, then has NEAT-AI's own library train on
+# a Refinery-published corpus unchanged. It runs on PRs against any base branch
+# rather than only the ones `ci.yml` covers.
 #
-# The comparison tests need no Deno, so `ci.yml` runs them too. The `evolveDir`
-# tests do, and skip there; `parity/run.sh` sets `REFINERY_PARITY_REQUIRED=1`,
-# turning a missing Deno into a failure. This workflow is therefore what
-# enforces the `evolveDir` half, and it goes red if either half breaks.
+# `ci.yml` runs the comparison tests too. The ones with NEAT-AI are ignored
+# there, because they need a program built with its library, so this workflow is
+# what enforces them.
 
 on:
   pull_request:

@@ -2,8 +2,8 @@ name: Corpus Runner
 
 # Shared job for the corpus gates (issue #68).
 #
-# `benchmark.yml`, `parity.yml` and `soak.yml` all check out, install Rust and
-# Deno, run one corpus script and, for two of them, upload its evidence. That
+# `benchmark.yml`, `parity.yml` and `soak.yml` all check out, install Rust,
+# run one corpus script and, for two of them, upload its evidence. That
 # block lives here once so a change to it lands in all three together; each
 # caller passes only what differs. `refinery/tests/corpus_runner.rs` holds the
 # callers and this file to that split.
@@ -70,11 +70,6 @@ jobs:
         uses: ./.github/actions/rust-setup
         with:
           cache-key-suffix: ${{ inputs.cache-key-suffix }}
-
-      - name: Install Deno
-        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed  # v2.0.5
-        with:
-          deno-version-file: .deno-version
 
       - name: Run the corpus script
         env:

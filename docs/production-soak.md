@@ -21,7 +21,7 @@ flowchart LR
 ```bash
 ./soak/run.sh                     # production shape, 8 × 20 000 records, rate 0.05
 ./soak/run.sh --rounds 5          # any production_soak option passes through
-./soak/run.sh --consumer          # also re-check NEAT-AI's evolveDir (needs Deno and jsr.io)
+./soak/run.sh --consumer          # also have NEAT-AI train on the corpus
 ./soak/run.sh --no-reference      # Refinery alone, no stored comparison
 cargo run --release --example production_soak -- --help
 ```
@@ -36,11 +36,10 @@ afterwards, and it points `NEAT_AI_REFINERY_BINARY_PATH` at that build unless
 the caller has already set it.
 
 The old Deno sampler no longer runs. The soak compares with its
-[stored results](parity-harness.md#where-the-stored-results-came-from), so only
-`--consumer` needs Deno, with or without `--no-reference`. A run at inputs with
-no stored result fails, naming them, unless `--no-reference` is passed. The
-stored timing is the last one measured, never retimed; the report uses the one
-from its own OS and architecture when there is one, otherwise one from another
+[stored results](parity-harness.md#where-the-stored-results-came-from). A run at
+inputs with no stored result fails, naming them, unless `--no-reference` is
+passed. The stored timing is the last one measured, never retimed; the report
+uses the one from its own OS and architecture when there is one, otherwise one from another
 host, and names the host and source.
 
 A report is written to `docs/evidence/soak-<os>-<arch>.json` and `.md`. The
@@ -61,7 +60,7 @@ somebody skims past.
 | Atomic publication survives failure | a run is forced to fail on a corpus ending mid-record; the previously published corpus must be byte-identical afterwards and no staging or aside directory may be left behind |
 | Agreement with the old sampler's stored result | the corpus built must match the stored source digest, and each round must read the same `records_read` and publish the same file name |
 | Throughput and peak RSS | each round's binary is measured, and reported beside the old sampler's stored timing and peak RSS |
-| `evolveDir` still consumes the corpus | optional `--consumer`: `parity/evolve_dir.ts` evolves a creature over the corpus Refinery published |
+| `evolveDir` still consumes the corpus | optional `--consumer`: the program of `parity/Cargo.toml` evolves and trains a creature on the corpus Refinery published |
 
 Peak memory is **sampled, not instrumented**: on Linux the kernel's own
 high-water mark (`VmHWM`) is read every 5 ms, and elsewhere `ps` is polled and

@@ -15,12 +15,11 @@
 //!   are never deleted.
 //!
 //! Each case copies the real scripts into a fixture repository under a temp
-//! directory and runs them with `cargo` and `deno` shims first on `PATH`, so
+//! directory and runs them with a `cargo` shim first on `PATH`, so
 //! the test never touches the real checkout's build output or a real toolchain.
 //!
-//! The same fixture holds the entry points to their Deno requirement: the bench
-//! and a soak without `--consumer` never run `deno`, and a `--consumer` soak
-//! refuses to start without it.
+//! The same fixture holds the soak to building NEAT-AI only for `--consumer`,
+//! which is the one run that needs it.
 
 // The shared helpers serve several test binaries; not every one uses all of them.
 #[allow(dead_code)]
@@ -28,8 +27,7 @@ mod common;
 
 use common::TempDir;
 use std::fs;
-use std::io::ErrorKind;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -41,11 +39,12 @@ const SCRATCH_DIR: &str = ".rust-build-targets";
 const NO_REFERENCE: [&str; 1] = ["--no-reference"];
 
 /// Variables a fixture run must not inherit from the caller's build setup.
-const CLEARED_ENV: [&str; 8] = [
+const CLEARED_ENV: [&str; 9] = [
     "CARGO_TARGET_DIR",
     "CARGO_BUILD_TARGET_DIR",
     "NEAT_CARGO_CLEANUP_ROOT",
     "NEAT_AI_REFINERY_BINARY_PATH",
+    "NEAT_AI_REFINERY_EVOLVE_DIR",
     "RUSTUP_TOOLCHAIN",
     "SHIM_CARGO_EXIT",
     "BENCH_BASE_SHA",
@@ -60,8 +59,9 @@ const CLEARED_ENV: [&str; 8] = [
 /// the real benchmark JSON format is covered by benchmark_evidence.rs.
 const CARGO_SHIM: &str = r#"#!/usr/bin/env bash
 set -euo pipefail
-printf '%s\tCARGO_TARGET_DIR=%s\tNEAT_AI_REFINERY_BINARY_PATH=%s\n' \
-  "$*" "${CARGO_TARGET_DIR-unset}" "${NEAT_AI_REFINERY_BINARY_PATH-unset}" >> "$NEAT_TEST_LOG"
+printf '%s\tCARGO_TARGET_DIR=%s\tNEAT_AI_REFINERY_BINARY_PATH=%s\tNEAT_AI_REFINERY_EVOLVE_DIR=%s\n' \
+  "$*" "${CARGO_TARGET_DIR-unset}" "${NEAT_AI_REFINERY_BINARY_PATH-unset}" \
+  "${NEAT_AI_REFINERY_EVOLVE_DIR-unset}" >> "$NEAT_TEST_LOG"
 case "${1-}" in
   metadata)
     printf '{"target_directory":"%s/target"}\n' "$NEAT_TEST_FIXTURE"
@@ -83,17 +83,6 @@ case "${1-}" in
     done
     exit "${SHIM_CARGO_EXIT:-0}"
     ;;
-esac
-"#;
-
-/// Answers the `--version` call and the `fmt`, `lint` and `check` calls of the
-/// parity harness, and nothing else.
-const DENO_SHIM: &str = r#"#!/usr/bin/env bash
-set -euo pipefail
-case "${1-}" in
-  --version) echo "deno 0.0.0 (shim)" ;;
-  fmt|lint|check) exit 0 ;;
-  *) echo "deno shim: unexpected arguments: $*" >&2; exit 1 ;;
 esac
 "#;
 
@@ -133,6 +122,7 @@ struct Invocation {
     args: String,
     target_dir: Option<String>,
     binary_path: Option<String>,
+    evolve_dir: Option<String>,
 }
 
 impl Invocation {
@@ -142,6 +132,7 @@ impl Invocation {
             args: fields.next().unwrap_or_default().to_owned(),
             target_dir: logged_value(fields.next(), "CARGO_TARGET_DIR"),
             binary_path: logged_value(fields.next(), "NEAT_AI_REFINERY_BINARY_PATH"),
+            evolve_dir: logged_value(fields.next(), "NEAT_AI_REFINERY_EVOLVE_DIR"),
         }
     }
 
@@ -188,7 +179,6 @@ impl Fixture {
         }
         fs::write(fixture.root.join("Cargo.toml"), MANIFEST).expect("write a minimal Cargo.toml");
         install_shim(&fixture.shim, "cargo", CARGO_SHIM);
-        install_shim(&fixture.shim, "deno", DENO_SHIM);
         fixture
     }
 
@@ -224,36 +214,6 @@ impl Fixture {
     fn invocations(&self) -> Vec<Invocation> {
         let text = fs::read_to_string(&self.log).unwrap_or_default();
         text.lines().map(Invocation::parse).collect()
-    }
-
-    /// Replaces the caller's `PATH` with the shims and a mirror of every tool
-    /// on it except `deno`, so a host with Deno installed anywhere still runs
-    /// the script without one.
-    fn path_without_deno(&self) -> String {
-        fs::remove_file(self.shim.join("deno")).expect("remove the deno shim");
-        let tools = self.base.join("tools");
-        fs::create_dir_all(&tools).expect("create the tool mirror");
-        for dir in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()) {
-            let entries = match fs::read_dir(&dir) {
-                Ok(entries) => entries,
-                // A `PATH` may name directories this host does not have.
-                Err(error) if error.kind() == ErrorKind::NotFound => continue,
-                Err(error) => panic!("read {} on PATH: {error}", dir.display()),
-            };
-            for entry in entries {
-                let entry = entry.expect("read an entry on PATH");
-                if entry.file_name() == "deno" {
-                    continue;
-                }
-                match symlink(entry.path(), tools.join(entry.file_name())) {
-                    Ok(()) => {}
-                    // The first directory on `PATH` wins, so a clash is skipped.
-                    Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
-                    Err(error) => panic!("mirror {}: {error}", entry.path().display()),
-                }
-            }
-        }
-        format!("{}:{}", self.shim.display(), tools.display())
     }
 
     /// The first logged `cargo <subcommand>` invocation.
@@ -363,59 +323,27 @@ fn bench_builds_and_runs_in_a_scratch_target_that_is_reclaimed() {
 }
 
 #[test]
-fn bench_and_soak_run_without_deno_installed() {
-    for (label, script) in [("bench-no-deno", BENCH), ("soak-no-deno", SOAK)] {
-        let fixture = Fixture::new(label, &[script]);
-        let path = fixture.path_without_deno();
-        let output = fixture.run(script, &[], &[("PATH", path.as_str())]);
-        assert!(
-            output.status.success(),
-            "{script} must succeed on a host without deno; {}",
-            describe(&output)
-        );
-        fixture.invocation("run");
-    }
-}
+fn only_a_soak_with_the_consumer_check_builds_neat_ai() {
+    for (label, args) in [("soak", &[][..]), ("soak-consumer", &["--consumer"][..])] {
+        let fixture = Fixture::new(label, &[SOAK]);
+        let output = fixture.run(SOAK, args, &[]);
+        assert!(output.status.success(), "{}", describe(&output));
 
-#[test]
-fn soak_consumer_preflight_reports_the_deno_it_found() {
-    let fixture = Fixture::new("soak-consumer", &[SOAK]);
-    let output = fixture.run(SOAK, &["--consumer"], &[]);
-    assert!(
-        output.status.success(),
-        "soak/run.sh --consumer must succeed when deno is present; {}",
-        describe(&output)
-    );
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(
-        stdout.contains("deno 0.0.0 (shim)"),
-        "the preflight must print the version it found; stdout was:\n{stdout}"
-    );
-}
-
-#[test]
-fn soak_consumer_check_without_deno_fails_before_building() {
-    let fixture = Fixture::new("soak-consumer-no-deno", &[SOAK]);
-    let path = fixture.path_without_deno();
-    let output = fixture.run(SOAK, &["--consumer"], &[("PATH", path.as_str())]);
-    assert_eq!(
-        output.status.code(),
-        Some(1),
-        "soak/run.sh --consumer without deno must fail; {}",
-        describe(&output)
-    );
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        stderr.contains("deno is required"),
-        "the failure must name deno; stderr was:\n{stderr}"
-    );
-    assert!(
-        !fixture
-            .invocations()
+        let calls = fixture.invocations();
+        let builds = calls
             .iter()
-            .any(|call| matches!(call.subcommand(), "build" | "run")),
-        "the soak must stop before cargo builds or runs anything"
-    );
+            .filter(|call| call.args.contains("parity/Cargo.toml"))
+            .count();
+        let soak = fixture.invocation("run");
+        let program = args.first().map(|_| {
+            format!(
+                "{}/release/evolve_dir",
+                soak.target_dir.as_deref().unwrap_or_default()
+            )
+        });
+        assert_eq!(builds, args.len(), "{calls:?}");
+        assert_eq!(soak.evolve_dir, program, "{calls:?}");
+    }
 }
 
 #[test]

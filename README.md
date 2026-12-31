@@ -337,11 +337,12 @@ by hand:
 ```
 
 A soak runs the release binary repeatedly, re-verifies every published corpus
-against its own manifest, digests the source corpus before and after to prove
-it was never written to, forces a run to fail and checks the live corpus
-survived it byte for byte, and reports throughput and peak RSS beside the
-stored figures of the retired Deno sampler. Only `--consumer` needs Deno. The
-last figures measured with both samplers running:
+against its own manifest, digests the source corpus before and after to prove it
+was never written to, forces a run to fail and checks the live corpus survived
+it byte for byte, and reports throughput and peak RSS beside the stored figures
+of the retired Deno sampler. With `--consumer` it also builds NEAT-AI and has it
+train on what was published. The last figures measured with both samplers
+running:
 
 | Sampler | Elapsed | Records/s | Peak RSS |
 | --- | --- | --- | --- |
@@ -375,15 +376,17 @@ flowchart LR
 
 Whole fixed-width records only, every record traced back to the source, the
 requested share kept, the order randomised, the same published file name, the
-source untouched, the live corpus replaced whole — and NEAT-AI's `evolveDir`
-opening a Refinery-published corpus unchanged. Byte-for-byte equality is not
-the target: the two samplers draw from different random generators.
+source untouched, the live corpus replaced whole — and NEAT-AI's own library
+evolving and training a creature on a Refinery-published corpus, unchanged.
+Byte-for-byte equality is not the target: the two samplers draw from different
+random generators.
 
 The harness, the invariant-to-test map and where the stored results came from
 are documented in [`docs/parity-harness.md`](docs/parity-harness.md). The
-comparisons run under a plain `cargo test` without Deno. Only the `evolveDir`
-tests need it: they skip with a notice when it is absent, and
-`.github/workflows/parity.yml` is the gate that enforces them.
+comparisons run under a plain `cargo test`. The tests with NEAT-AI are ignored
+there, because they need the program of `parity/Cargo.toml`, which is built
+with its library. `./parity/run.sh` builds that and runs them all, and
+`.github/workflows/parity.yml` runs `./parity/run.sh`.
 
 ### Measuring it
 
@@ -394,9 +397,8 @@ cargo run --release --example sample_throughput -- [shards] [records-per-shard] 
 
 The benchmark harness builds one synthetic corpus at the production shape and
 measures each transform through the release binary, reporting wall-clock, input
-GiB/s, records/s, peak RSS and published size. It needs no Deno. The last
-figures measured with both samplers running, at 160 000 records of 10 048 bytes,
-rate 0.05:
+GiB/s, records/s, peak RSS and published size. The last figures measured with
+both samplers running, at 160 000 records of 10 048 bytes, rate 0.05:
 
 | Case | Wall-clock | Input GiB/s | Records/s | Peak RSS | Output |
 | --- | --- | --- | --- | --- | --- |
@@ -769,21 +771,21 @@ invocation rather than assumed. `scripts/test-cargo-build-cleanup.sh` covers
 the scratch lifecycle; `shell-checks` and `quality.sh` run it beside
 `scripts/test-runlib.sh`.
 
-The parity gate is separate because its `evolveDir` check needs Deno (the
-sampler comparisons also run under `cargo test`):
+The parity gate is separate because it builds NEAT-AI's library, for the check
+that NEAT-AI can train on what Refinery publishes (the sampler comparisons also
+run under `cargo test`):
 
 ```bash
 ./parity/run.sh
 ```
 
-So is the production soak, which needs the release binary, and Deno only with
-`--consumer`:
+So is the production soak, which needs the release binary:
 
 ```bash
 ./soak/run.sh
 ```
 
-So is the benchmark, which needs the release binary and no Deno:
+So is the benchmark, which needs the release binary:
 
 ```bash
 ./bench/run.sh
@@ -825,11 +827,10 @@ the full CI graph is still covered:
 | `sbom.yml` | CycloneDX SBOM artefact; on a PR, annotates components new since the Develop baseline |
 | `actionlint.yml` | workflow YAML lint |
 | `markdown-lint.yml` | `markdownlint-cli2` |
-| `parity.yml` | sampler parity against GRQ and `evolveDir` consumption |
+| `parity.yml` | sampler parity against GRQ, and NEAT-AI training on what Refinery publishes |
 | `soak.yml` | the production soak on macOS and Linux |
 | `benchmark.yml` | throughput, peak RSS and output size on macOS and Linux |
 | `cargo-upgrade.yml` | weekly dependency-refresh PR; holds a crates.io version at the newest one at least 24 hours old |
-| `deno-pin-sync.yml` | calls NEAT-AI-core's reusable workflow, which refreshes `.deno-version` and `scripts/check-deno-pin.sh` from NEAT-AI-core and runs the check |
 | `version-increment.yml` | auto-bumps `refinery/Cargo.toml`'s patch version when a PR changes `refinery/src/**`, `refinery/Cargo.toml` or `Cargo.lock`, fails on a version below the base branch, and releases `CHANGELOG.md`'s `[Unreleased]` under the version it settles on |
 
 On a PR, `sbom.yml` downloads the SBOM the latest successful push run on
@@ -861,9 +862,9 @@ by `sha256:` digest alongside the `:<version>` tag that digest was resolved from
 what a dependency updater resolves before rewriting the digest, so a tagless pin
 would silently freeze. `refinery/tests/workflow_pins.rs` enforces both on
 every `cargo test` run, so an unpinned action fails the build rather than a
-review. NEAT-AI-core's reusable workflows are pinned too, because the one
-`deno-pin-sync.yml` calls receives this repository's push credentials.
-Dependabot moves that pin to each new core release.
+review. NEAT-AI-core's actions are pinned too, because `bot-push` receives this
+repository's push credentials. Dependabot moves those pins to each new core
+release.
 
 Refinery has no NEAT-AI-core path dependency, so — unlike the sibling
 projects — no workflow checks out a sibling repository.
@@ -903,7 +904,7 @@ workflow may inline a Cargo cache again, every caller must keep
 both key ladders are covered by `cargo test`.
 
 `_corpus-runner.yml` owns the whole block the corpus workflows used to
-copy-paste — checkout, Rust setup, Deno setup, the corpus script and the
+copy-paste — checkout, Rust setup, the corpus script and the
 evidence upload. Each caller passes only what differs: its `script`, its
 `args`, its `cache-key-suffix`, its `evidence-name` (uploaded as
 `<evidence-name>-<os>`, failing when no evidence was written) and whether to

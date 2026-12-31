@@ -37,4 +37,11 @@ ignore = []
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-allow-git = []
+# Only parity/ uses them: it is built with NEAT-AI's library.
+allow-git = [
+    "https://github.com/stSoftwareAU/NEAT-AI",
+    "https://github.com/stSoftwareAU/NEAT-AI-Backpropagation",
+    "https://github.com/stSoftwareAU/NEAT-AI-core",
+    "https://github.com/stSoftwareAU/NEAT-AI-Discovery",
+    "https://github.com/stSoftwareAU/NEAT-AI-scorer",
+]
