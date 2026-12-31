@@ -18,7 +18,8 @@ whenever that version moves; see `CONTRIBUTING.md` for how entries are added.
   Refinery no longer uses Deno (#110).** `parity/evolve_dir.ts` is replaced by a
   small program built with NEAT-AI's own library. It evolves a creature on what
   Refinery published, and now also fails when no training ran. The Deno pin, its
-  sync workflow and its check are gone.
+  sync workflow and its check are gone, and so is the CodeQL scan of TypeScript,
+  which this repository no longer holds.
 
 ## [0.1.22] - 2026-12-31
 
