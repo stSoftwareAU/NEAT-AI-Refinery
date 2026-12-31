@@ -248,7 +248,7 @@ fn compared(was: &CaseResult, now: &CaseResult, tolerance: f64) -> CaseDelta {
 
 /// `now ÷ was`, or `None` when the baseline figure is not a divisor.
 fn divide(now: f64, was: f64) -> Option<f64> {
-    (was > 0.0 && now.is_finite()).then(|| now / was)
+    (was > 0.0 && now.is_finite()).then_some(now / was)
 }
 
 /// A report's host, as one comparable string.

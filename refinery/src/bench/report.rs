@@ -168,7 +168,7 @@ impl BenchReport {
         let mirrored = self.case(&reference.mirrors)?;
         let deno = reference.result.peak_rss_kib? as f64;
         let refinery = mirrored.peak_rss_kib? as f64;
-        (deno > 0.0).then(|| refinery / deno)
+        (deno > 0.0).then_some(refinery / deno)
     }
 
     /// The host of a stored timing taken on another platform, which this run's
