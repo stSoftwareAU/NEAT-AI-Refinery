@@ -42,16 +42,23 @@ jobs:
         with:
           tool: cargo-edit@${{ env.CARGO_EDIT_VERSION }}
 
-      - name: cargo upgrade (compatible) and cargo update
+      - name: cargo upgrade (compatible), cargo update and NEAT-AI's newest release
         run: |
           set -euo pipefail
-          cp Cargo.lock "$RUNNER_TEMP/Cargo.lock.before"
-          cargo upgrade --incompatible=ignore --pinned=ignore
-          cargo update
-          # A crates.io version under 24 hours old may be pulled before anyone
-          # else has looked at it, so it goes back to the newest older one.
-          ./scripts/family-pins.sh --hold-fresh "$RUNNER_TEMP/Cargo.lock.before"
-          git diff --stat -- Cargo.toml refinery/Cargo.toml Cargo.lock || true
+          # parity/ is a package of its own, with its own Cargo.lock.
+          for folder in . parity; do
+            pushd "$folder"
+            cp Cargo.lock "$RUNNER_TEMP/Cargo.lock.before"
+            cargo upgrade --incompatible=ignore --pinned=ignore
+            cargo update
+            # A crates.io version under 24 hours old may be pulled before anyone
+            # else has looked at it, so it goes back to the newest older one.
+            "$GITHUB_WORKSPACE/scripts/family-pins.sh" --hold-fresh "$RUNNER_TEMP/Cargo.lock.before"
+            # The family's own releases are never held.
+            "$GITHUB_WORKSPACE/scripts/family-pins.sh"
+            popd
+          done
+          git diff --stat -- '*Cargo.toml' '*Cargo.lock' || true
 
       - name: Create pull request
         uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1  # v7

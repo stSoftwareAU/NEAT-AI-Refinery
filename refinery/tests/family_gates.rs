@@ -423,10 +423,19 @@ fn cargo_upgrade_holds_fresh_crates_before_opening_its_pr() {
             .unwrap_or_else(|| panic!("cargo-upgrade.yml must contain `{needle}`"))
     };
     let before = at("cp Cargo.lock \"$RUNNER_TEMP/Cargo.lock.before\"");
-    let update = at("          cargo update\n");
-    let hold = at("./scripts/family-pins.sh --hold-fresh \"$RUNNER_TEMP/Cargo.lock.before\"");
+    let update = at("            cargo update\n");
+    let hold = at("/scripts/family-pins.sh\" --hold-fresh \"$RUNNER_TEMP/Cargo.lock.before\"");
     let raise = at("uses: peter-evans/create-pull-request@");
     assert!(before < update && update < hold && hold < raise);
+}
+
+/// The parity program has a `Cargo.lock` of its own and the only pin on NEAT-AI, which
+/// would otherwise stay on the release it was written with.
+#[test]
+fn cargo_upgrade_moves_the_parity_programs_pin_on_neat_ai() {
+    let yaml = workflow("cargo-upgrade.yml");
+    assert!(yaml.contains("for folder in . parity; do"));
+    assert!(yaml.contains("\"$GITHUB_WORKSPACE/scripts/family-pins.sh\"\n"));
 }
 
 #[test]
