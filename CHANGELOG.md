@@ -10,6 +10,13 @@ whenever that version moves; see `CONTRIBUTING.md` for how entries are added.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The weekly dependency update covers the parity program (NEAT-AI-core#1162).**
+  `parity/` has a `Cargo.lock` of its own, so its crates and its pin on NEAT-AI
+  stayed as they were. `cargo-upgrade.yml` now updates both, and moves the pin to
+  NEAT-AI's newest release.
+
 ## [0.1.23] - 2026-12-31
 
 ### Changed
