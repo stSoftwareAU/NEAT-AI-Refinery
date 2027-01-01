@@ -10,8 +10,7 @@
 //! Every invariant below is asserted by calling the real API — nothing here
 //! inspects source text.
 //!
-//! The comparison is with the stored results in `parity/golden`, so nothing
-//! here needs Deno.
+//! The comparison is with the stored results in `parity/golden`.
 
 // The shared helpers serve several test binaries; not every one uses all of them.
 #[allow(dead_code)]
@@ -329,11 +328,11 @@ fn a_soak_run_compares_refinery_with_the_stored_reference() {
 fn a_soak_that_cannot_run_its_consumer_check_fails() {
     let temp = TempDir::new("soak-consumer-missing");
     let mut unrunnable = config(temp.path(), None);
-    unrunnable.consumer = Some(temp.path().join("missing-parity"));
+    let missing = temp.path().join("evolve_dir");
+    unrunnable.consumer = Some(missing.clone());
 
-    // Without Deno, or with no directory to start it in, the spawn fails.
     match soak(&unrunnable).expect_err("an unrun consumer check is not evidence") {
-        SoakError::Spawn { program, .. } => assert_eq!(program, "deno"),
+        SoakError::Spawn { program, .. } => assert_eq!(Path::new(&program), missing),
         other => panic!("expected a spawn failure, got {other:?}"),
     }
 }

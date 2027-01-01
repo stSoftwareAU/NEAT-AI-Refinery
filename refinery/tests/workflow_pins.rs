@@ -314,12 +314,12 @@ fn local_actions_and_reusable_workflows_are_exempt() {
     assert_eq!(unpinned_uses(yaml), Vec::new());
 }
 
-/// `deno-pin-sync.yml` hands NEAT-AI-core's reusable workflow this repository's
-/// push credentials, so a moving branch is no more acceptable there than on a
+/// A reusable workflow of NEAT-AI-core may be handed this repository's push
+/// credentials, so a moving branch is no more acceptable there than on a
 /// third-party action (NEAT-AI-Backpropagation#258).
 #[test]
 fn core_reusable_workflow_at_develop_is_reported() {
-    let uses = "    uses: stSoftwareAU/NEAT-AI-core/.github/workflows/deno-pin-sync.yml";
+    let uses = "    uses: stSoftwareAU/NEAT-AI-core/.github/workflows/example.yml";
     assert_eq!(unpinned_uses(&format!("{uses}@Develop\n")).len(), 1);
     assert_eq!(
         unpinned_uses(&format!("{uses}@{} # v0.47.19\n", "a".repeat(40))),

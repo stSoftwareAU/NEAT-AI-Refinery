@@ -4,7 +4,7 @@ The harness is the compatibility gate GRQ's cut-over depended on, and the guard
 against Refinery drifting from it since: it runs Refinery's sampler over fixed
 fixture corpora, holds its output and the stored results of the retired port of
 GRQ's `src/train/Sampler.ts` to the invariants a caller depends on, and then
-hands a Refinery-published corpus to NEAT-AI's `Creature.evolveDir` unchanged.
+hands a Refinery-published corpus to NEAT-AI's library unchanged.
 
 The old sampler no longer runs. What it published is stored in
 [`parity/golden/`](../parity/golden), and
@@ -27,7 +27,7 @@ flowchart TD
     R --> I{same invariants?<br/>records · provenance · share<br/>order · naming}
     G --> I
     R --> P[source immutability<br/>whole publish]
-    R --> E[parity/evolve_dir.ts<br/>Creature.evolveDir]
+    R --> E[parity/src/main.rs<br/>NEAT-AI's library]
     E --> C[control: a corpus holding<br/>a partial record must be rejected]
 ```
 
@@ -59,7 +59,7 @@ to come from the same input.
 | Directory/file naming is compatible | Refinery names its file as the old sampler did at rates 1, 0.5, 0.125, 0.05 and 0.004 — whole percent, half away from zero, `sample-0.bin` below half a percent | `both_samplers_name_the_published_file_the_same_way` |
 | No source data changes | Refinery's source directory is byte-identical before and after the run; the old sampler's was checked when its results were recorded | `neither_sampler_changes_the_source_corpus` |
 | Atomic publication | A live corpus holding a stale `sample-99.bin` is replaced **whole**, leaving no staging scratch or renamed-aside `.deleting-*` directory behind | `refinery_replaces_a_live_corpus_whole_and_leaves_no_scratch` |
-| `evolveDir` can consume the produced directory | The published directory is passed to `Creature.evolveDir` as-is; the run must report a finite error, meaning the records were read and scored | `evolve_dir_consumes_a_refinery_published_corpus`, `a_soak_hands_its_published_corpus_to_evolve_dir_without_a_stored_reference` |
+| NEAT-AI can train on the produced directory | The published directory is handed to NEAT-AI's library as-is. A creature evolves on it; the run must report a finite error, meaning the records were read and scored, and at least one training | `evolve_dir_consumes_a_refinery_published_corpus`, `a_soak_hands_its_published_corpus_to_evolve_dir_without_a_stored_reference` |
 
 Two tests show the comparison can fail.
 `a_one_record_change_to_a_refinery_sample_is_refused` alters, drops and
@@ -69,15 +69,15 @@ of a stored output, and miscounts a checksum-only result by one.
 
 Refinery also publishes a `manifest.json` beside the corpus (issue #6), which
 the GRQ sampler has no equivalent of, so Refinery's invariants are asserted over
-the one `.bin` file in the published directory. `evolveDir` consuming that
+the one `.bin` file in the published directory. NEAT-AI training on that
 directory as published is the evidence the extra file changes nothing for a
 consumer.
 
 The last test has a control —
 `evolve_dir_rejects_a_corpus_refinery_would_never_publish` — which feeds
-`evolveDir` a file ending mid-record, the one thing Refinery's writer cannot
+NEAT-AI a file ending mid-record, the one thing Refinery's writer cannot
 emit. NEAT-AI rejects it, so consuming a Refinery corpus is evidence about the
-records inside it rather than about `evolveDir` accepting anything.
+records inside it rather than about NEAT-AI accepting anything.
 
 ### The fixture corpora
 
@@ -205,26 +205,20 @@ called out here so they are not mistaken for parity gaps:
 
 ## Running it
 
-`./parity/run.sh` checks the consumer script (`deno fmt --check`, `deno lint`,
-`deno check`) and runs the parity tests with `REFINERY_PARITY_REQUIRED=1`, so a
-missing Deno fails rather than skips. The script builds through
-`scripts/cargo-build-cleanup.sh`, so its scratch build output is reclaimed
-afterwards.
+`./parity/run.sh` builds `evolve_dir`, the program that has NEAT-AI evolve and
+train a creature on a corpus, and runs every test of the harness. The script
+builds through `scripts/cargo-build-cleanup.sh`, so its scratch build output is
+reclaimed afterwards. `.github/workflows/parity.yml` runs it on each PR.
 
-The comparisons with the stored results need no Deno and run under a plain
-`cargo test`, so `./quality.sh` and `ci.yml` run them. Only three tests need
-Deno — the two `evolve_dir_*` tests and
-`a_soak_hands_its_published_corpus_to_evolve_dir_without_a_stored_reference`:
-without it they skip with a notice.
-`.github/workflows/parity.yml` installs Deno through the shared
-`_corpus-runner.yml` workflow and runs `./parity/run.sh`, so those tests cannot
-pass there by not running. Replacing them is planned in
-[#110](https://github.com/stSoftwareAU/NEAT-AI-Refinery/issues/110).
+The comparisons with the stored results also run under a plain `cargo test`, so
+`./quality.sh` and `ci.yml` run them. The three tests with `evolve_dir` in their
+name are ignored there, because they need that program.
 
-`parity/deno.json` pins NEAT-AI (`jsr:@stsoftware/neat-ai`) and
-`parity/deno.lock` records the integrity hashes. The dependency-age policy is
-Deno's own: 24 hours for external packages, with internal `@stsoftware/*`
-packages excluded so a NEAT-AI release is consumable immediately.
+The program is a package of its own, `parity/Cargo.toml`, outside the workspace.
+It is built with NEAT-AI's library, and a build of Refinery does not have to
+fetch that. The manifest pins NEAT-AI to the tag of a release, and
+`parity/Cargo.lock` records everything that comes with it. `cargo deny` checks
+both lock files.
 
 ## Cut-over
 

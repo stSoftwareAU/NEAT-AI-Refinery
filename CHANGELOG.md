@@ -10,6 +10,17 @@ whenever that version moves; see `CONTRIBUTING.md` for how entries are added.
 
 ## [Unreleased]
 
+## [0.1.23] - 2026-12-31
+
+### Changed
+
+- **The check that NEAT-AI can train on Refinery's corpora is now in Rust, and
+  Refinery no longer uses Deno (#110).** `parity/evolve_dir.ts` is replaced by a
+  small program built with NEAT-AI's own library. It evolves a creature on what
+  Refinery published, and now also fails when no training ran. The Deno pin, its
+  sync workflow and its check are gone, and so is the CodeQL scan of TypeScript,
+  which this repository no longer holds.
+
 ## [0.1.22] - 2026-12-31
 
 ### Security

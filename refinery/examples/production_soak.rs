@@ -24,6 +24,9 @@ use neat_ai_refinery::soak::{soak, SoakConfig};
 /// soak measures the same build the fleet would run.
 const BINARY_ENV: &str = "NEAT_AI_REFINERY_BINARY_PATH";
 
+/// The environment variable that names the program of `parity/Cargo.toml`.
+const EVOLVE_DIR_ENV: &str = "NEAT_AI_REFINERY_EVOLVE_DIR";
+
 fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
@@ -94,11 +97,12 @@ production_soak — capture Refinery soak evidence for the GRQ cut-over
   --binary PATH    the neat_ai_refinery binary to soak
                    (default $NEAT_AI_REFINERY_BINARY_PATH, else target/release/neat_ai_refinery)
   --parity DIR     the parity/ directory: golden/ holds the stored results of the
-                   retired Deno sampler, beside evolve_dir.ts
+                   retired Deno sampler
   --evidence DIR   where the report is written (default docs/evidence)
   --name STEM      file stem for the report (default soak-<os>-<arch>)
   --no-reference   skip the comparison with the stored results
-  --consumer       also run evolve_dir.ts over the published corpus (needs Deno and jsr.io)
+  --consumer       also have NEAT-AI train on the published corpus, with the program
+                   $NEAT_AI_REFINERY_EVOLVE_DIR, else target/release/evolve_dir
   --help";
 
 /// The parsed options.
@@ -186,9 +190,9 @@ impl Options {
         (!self.no_reference).then(|| self.parity.join("golden"))
     }
 
-    /// Where `evolve_dir.ts` lives, when the consumer check was asked for.
+    /// The program that has NEAT-AI train on the corpus, when that was asked for.
     fn consumer(&self) -> Option<PathBuf> {
-        self.consumer.then(|| self.parity.clone())
+        self.consumer.then(|| program(EVOLVE_DIR_ENV, "evolve_dir"))
     }
 }
 
@@ -202,10 +206,7 @@ impl Default for Options {
             rate: 0.05,
             inputs: 2511,
             outputs: 1,
-            binary: env::var_os(BINARY_ENV).map_or_else(
-                || root.join("target/release/neat_ai_refinery"),
-                PathBuf::from,
-            ),
+            binary: program(BINARY_ENV, "neat_ai_refinery"),
             parity: root.join("parity"),
             evidence: root.join("docs/evidence"),
             name: None,
@@ -214,6 +215,14 @@ impl Default for Options {
             help: false,
         }
     }
+}
+
+/// The program that `variable` names, or else the release build of `name`.
+fn program(variable: &str, name: &str) -> PathBuf {
+    env::var_os(variable).map_or_else(
+        || repository_root().join("target/release").join(name),
+        PathBuf::from,
+    )
 }
 
 /// The workspace root this example was built from.
@@ -228,8 +237,8 @@ fn repository_root() -> PathBuf {
 mod tests {
     use super::*;
 
-    /// The reference and consumer directories a command line soaks with.
-    fn directories(flags: &[&str]) -> (Option<PathBuf>, Option<PathBuf>) {
+    /// The reference and the consumer program a command line soaks with.
+    fn chosen(flags: &[&str]) -> (Option<PathBuf>, Option<PathBuf>) {
         let argv = ["--parity", "/parity"].iter().chain(flags);
         let config = Options::parse(argv.map(ToString::to_string))
             .expect("known options")
@@ -241,14 +250,14 @@ mod tests {
     #[test]
     fn the_stored_reference_and_the_consumer_check_are_chosen_separately() {
         let golden = Some(PathBuf::from("/parity/golden"));
-        let parity = Some(PathBuf::from("/parity"));
+        let evolve_dir = Some(program(EVOLVE_DIR_ENV, "evolve_dir"));
 
-        assert_eq!(directories(&[]), (golden.clone(), None));
-        assert_eq!(directories(&["--consumer"]), (golden, parity.clone()));
-        assert_eq!(directories(&["--no-reference"]), (None, None));
+        assert_eq!(chosen(&[]), (golden.clone(), None));
+        assert_eq!(chosen(&["--consumer"]), (golden, evolve_dir.clone()));
+        assert_eq!(chosen(&["--no-reference"]), (None, None));
         assert_eq!(
-            directories(&["--consumer", "--no-reference"]),
-            (None, parity)
+            chosen(&["--consumer", "--no-reference"]),
+            (None, evolve_dir)
         );
     }
 }

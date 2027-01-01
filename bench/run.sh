@@ -3,8 +3,8 @@
 #
 # One run on one host: each transform measured over the same synthetic corpus
 # through the release binary, and compared with the stored results of the
-# retired Deno sampler (parity/golden/). No Deno is needed. A run at inputs with
-# no stored result fails, naming them, unless --no-reference is passed.
+# retired Deno sampler (parity/golden/). A run at inputs with no stored result
+# fails, naming them, unless --no-reference is passed.
 #
 # Usage:
 #   ./bench/run.sh                          # production shape, 8×20000 records, rate 0.05

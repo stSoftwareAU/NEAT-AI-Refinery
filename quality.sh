@@ -40,9 +40,6 @@ if [[ "$SHELLCHECK_FAILED" -ne 0 ]]; then
 fi
 echo "shellcheck: all scripts passed"
 
-echo "Checking the Deno pin (NEAT-AI-core#1059)..."
-./scripts/check-deno-pin.sh
-
 echo "Checking scripts/runlib.sh already-installed contract (Issue #54)..."
 ./scripts/test-runlib.sh
 
@@ -80,6 +77,7 @@ if ! command -v cargo-deny &>/dev/null; then
   exit 1
 fi
 cargo deny check
+cargo deny --manifest-path parity/Cargo.toml --locked check --config deny.toml
 
 echo "Checking formatting..."
 cargo fmt --all -- --check

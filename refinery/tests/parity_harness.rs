@@ -12,13 +12,12 @@
 //! depends on — record validity, provenance, the sampled share, output
 //! ordering, naming and source immutability.
 //!
-//! The two `evolve_dir` tests close the loop: NEAT-AI's `Creature.evolveDir`
-//! opens a corpus Refinery published, unchanged, and scores creatures against
-//! it. A third test has a soak hand its published corpus to the same script.
-//! Only these three need `deno` on `PATH`. Without it they print a skip notice
-//! and pass; set `REFINERY_PARITY_REQUIRED=1` — as
-//! `.github/workflows/parity.yml` does — to make a missing `deno` fail loud
-//! instead.
+//! The two `evolve_dir` tests close the loop: NEAT-AI opens a corpus Refinery
+//! published, unchanged, and evolves and trains a creature on it. A third test
+//! has a soak hand its published corpus to the same program. These three are
+//! ignored under a plain `cargo test`, because that program is built with
+//! NEAT-AI's library. `./parity/run.sh` builds it, runs them all, and is what
+//! `.github/workflows/parity.yml` runs.
 
 // The shared helpers serve several test binaries; not every one uses all of them.
 #[allow(dead_code)]
@@ -27,7 +26,7 @@ mod common;
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 
 use common::{copy_of_stored, edited_reference, encode, repository, TempDir};
 use neat_ai_refinery::corpus::RecordShape;
@@ -42,24 +41,6 @@ use neat_ai_refinery::soak::{
 const INPUTS: usize = 2;
 const OUTPUTS: usize = 1;
 const BYTES_PER_RECORD: usize = (INPUTS + OUTPUTS) * 4;
-
-/// Permissions `evolve_dir.ts` runs under.
-///
-/// `--allow-net=jsr.io` is what NEAT-AI needs to fetch its WASM activation
-/// bundle the first time it runs on a machine; afterwards the bundle is served
-/// from its own cache directory and no request is made. A developer machine
-/// that has run the harness before therefore passes without the flag while a
-/// clean CI runner cannot, so the permission is granted here rather than left
-/// to the cache. It is scoped to the host the pinned `jsr:@stsoftware/neat-ai`
-/// dependency is published on — no wider.
-const EVOLVE_DIR_PERMISSIONS: &[&str] = &[
-    "--allow-read",
-    "--allow-write",
-    "--allow-env",
-    "--allow-run",
-    "--allow-sys",
-    "--allow-net=jsr.io",
-];
 
 /// Which sampler produced an output — both are held to the same invariants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,52 +64,22 @@ fn shape() -> RecordShape {
     RecordShape::new(INPUTS, OUTPUTS).expect("valid shape")
 }
 
-/// The `parity/` directory holding the stored results and `evolve_dir.ts`.
-fn parity_dir() -> PathBuf {
-    repository("parity")
+/// The `evolve_dir` program, which `parity/run.sh` builds.
+fn evolve_dir_program() -> PathBuf {
+    std::env::var_os("NEAT_AI_REFINERY_EVOLVE_DIR")
+        .expect("NEAT_AI_REFINERY_EVOLVE_DIR names no program: run ./parity/run.sh")
+        .into()
 }
 
-/// Is `deno` runnable?
-///
-/// A missing `deno` is a skip locally and a failure wherever
-/// `REFINERY_PARITY_REQUIRED` is set, so the harness can never be quietly
-/// absent from a gate that is meant to enforce it.
-fn deno_available(test: &str) -> bool {
-    let found = Command::new("deno")
-        .arg("--version")
+/// Has NEAT-AI evolve and train a creature on `corpus`.
+fn evolve_dir(corpus: &Path) -> Output {
+    Command::new(evolve_dir_program())
+        .arg("--corpus")
+        .arg(corpus)
+        .args(["--inputs", &INPUTS.to_string()])
+        .args(["--outputs", &OUTPUTS.to_string()])
         .output()
-        .is_ok_and(|output| output.status.success());
-
-    if !found {
-        assert!(
-            std::env::var_os("REFINERY_PARITY_REQUIRED").is_none(),
-            "{test}: REFINERY_PARITY_REQUIRED is set but `deno` is not on PATH — \
-             the parity harness cannot run"
-        );
-        eprintln!("SKIPPED {test}: `deno` is not on PATH — install Deno to run the parity harness");
-    }
-    found
-}
-
-/// Runs a harness script and returns its stdout, failing loud on a non-zero
-/// exit with everything the script wrote.
-fn run_deno(script: &str, permissions: &[&str], args: &[&str]) -> String {
-    let mut command = Command::new("deno");
-    command.current_dir(parity_dir()).arg("run");
-    command.args(permissions);
-    command.arg(script).args(args);
-
-    let output = command
-        .output()
-        .unwrap_or_else(|e| panic!("run {script}: {e}"));
-    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
-    assert!(
-        output.status.success(),
-        "{script} exited {:?}\n--- stdout ---\n{stdout}\n--- stderr ---\n{}",
-        output.status.code(),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    stdout
+        .expect("run evolve_dir")
 }
 
 /// The stored result for one fixture and rate.
@@ -141,7 +92,7 @@ impl Golden {
     /// the retired sampler read.
     fn of(source: &Path, shards: usize, records_per_shard: usize, rate: f64) -> Self {
         let reference =
-            StoredReference::load(parity_dir().join("golden")).expect("load the stored results");
+            StoredReference::load(repository("parity/golden")).expect("load the stored results");
         let corpus = StoredCorpus {
             rule: CorpusRule::Fixture,
             inputs: INPUTS,
@@ -164,7 +115,7 @@ impl Golden {
         fs::create_dir_all(output).expect("create the output directory");
         let name = self.result.stored_as.as_ref().expect("a stored output");
         // Loading the reference checked this file's size and SHA-256.
-        let bytes = fs::read(parity_dir().join("golden").join(name)).expect("read it");
+        let bytes = fs::read(repository("parity/golden").join(name)).expect("read it");
         fs::write(output.join(&self.result.output.name), bytes).expect("write the stored output");
     }
 }
@@ -662,10 +613,8 @@ fn an_unreadable_stored_reference_is_refused() {
 }
 
 #[test]
+#[ignore = "needs NEAT-AI's library: run ./parity/run.sh"]
 fn evolve_dir_consumes_a_refinery_published_corpus() {
-    if !deno_available("evolve_dir_consumes_a_refinery_published_corpus") {
-        return;
-    }
     let temp = TempDir::new("parity-evolve");
     let source = temp.path().join("trainData-binary");
     build_corpus(&source, 2, 128);
@@ -675,30 +624,20 @@ fn evolve_dir_consumes_a_refinery_published_corpus() {
 
     // The directory is handed to NEAT-AI exactly as Refinery published it —
     // same path, same `sample-100.bin` name, same fixed-width records.
-    let stdout = run_deno(
-        "evolve_dir.ts",
-        EVOLVE_DIR_PERMISSIONS,
-        &[
-            "--corpus",
-            &output.to_string_lossy(),
-            "--inputs",
-            &INPUTS.to_string(),
-            "--outputs",
-            &OUTPUTS.to_string(),
-        ],
-    );
-
-    assert!(
-        stdout.contains("\"consumed\":true"),
-        "evolveDir did not consume the published corpus: {stdout}"
-    );
+    let went = evolve_dir(&output);
+    let stdout = String::from_utf8_lossy(&went.stdout);
+    let stderr = String::from_utf8_lossy(&went.stderr);
+    assert!(went.status.success(), "{stderr}");
+    let summary: serde_json::Value =
+        serde_json::from_str(&stdout).unwrap_or_else(|e| panic!("{e}: {stdout}"));
+    assert_eq!(summary["consumed"], true, "{summary}");
+    assert!(summary["error"].is_f64(), "{summary}");
+    assert!(summary["trained"].as_u64() > Some(0), "{summary}");
 }
 
 #[test]
+#[ignore = "needs NEAT-AI's library: run ./parity/run.sh"]
 fn evolve_dir_rejects_a_corpus_refinery_would_never_publish() {
-    if !deno_available("evolve_dir_rejects_a_corpus_refinery_would_never_publish") {
-        return;
-    }
     let temp = TempDir::new("parity-evolve-control");
     let corpus = temp.path().join("trainData-binary-sampler");
     fs::create_dir_all(&corpus).expect("create the corpus directory");
@@ -712,32 +651,18 @@ fn evolve_dir_rejects_a_corpus_refinery_would_never_publish() {
     )
     .expect("write the malformed corpus");
 
-    let stdout = run_deno(
-        "evolve_dir.ts",
-        EVOLVE_DIR_PERMISSIONS,
-        &[
-            "--corpus",
-            &corpus.to_string_lossy(),
-            "--inputs",
-            &INPUTS.to_string(),
-            "--outputs",
-            &OUTPUTS.to_string(),
-            "--expect-failure",
-        ],
-    );
-
+    let went = evolve_dir(&corpus);
+    let stderr = String::from_utf8_lossy(&went.stderr);
+    assert_eq!(went.status.code(), Some(1), "{stderr}");
     assert!(
-        stdout.contains("\"consumed\":false"),
-        "evolveDir accepted a corpus holding a partial record: {stdout}"
+        stderr.contains("not a whole number of records"),
+        "NEAT-AI refused the corpus for another reason: {stderr}"
     );
 }
 
 #[test]
+#[ignore = "needs NEAT-AI's library: run ./parity/run.sh"]
 fn a_soak_hands_its_published_corpus_to_evolve_dir_without_a_stored_reference() {
-    if !deno_available("a_soak_hands_its_published_corpus_to_evolve_dir_without_a_stored_reference")
-    {
-        return;
-    }
     let temp = TempDir::new("parity-soak-consumer");
 
     let report = soak(&SoakConfig {
@@ -749,7 +674,7 @@ fn a_soak_hands_its_published_corpus_to_evolve_dir_without_a_stored_reference() 
         rate: SampleRate::new(0.5).expect("a valid rate"),
         rounds: 1,
         reference: None,
-        consumer: Some(parity_dir()),
+        consumer: Some(evolve_dir_program()),
     })
     .expect("run the soak with its consumer check");
 

@@ -31,10 +31,19 @@ wildcards = "allow"
 highlight = "lowest-version"
 
 [advisories]
-ignore = []
+ignore = [
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, with no safe upgrade. Only parity/ has it, through the Parquet code of NEAT-AI-Discovery. NEAT-AI and Discovery keep the same exception" },
+]
 
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-allow-git = []
+# Only parity/ uses them: it is built with NEAT-AI's library.
+allow-git = [
+    "https://github.com/stSoftwareAU/NEAT-AI",
+    "https://github.com/stSoftwareAU/NEAT-AI-Backpropagation",
+    "https://github.com/stSoftwareAU/NEAT-AI-core",
+    "https://github.com/stSoftwareAU/NEAT-AI-Discovery",
+    "https://github.com/stSoftwareAU/NEAT-AI-scorer",
+]

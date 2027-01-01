@@ -83,12 +83,6 @@ rewriting the digest. Mutable tags and tagless digests are both rejected by
 See the "Continuous
 integration" section of `README.md` for the gate layout.
 
-Every `denoland/setup-deno` step reads `deno-version-file: .deno-version` after
-the job's checkout. `.deno-version` and `scripts/check-deno-pin.sh` are copied
-byte-for-byte from NEAT-AI-core `Develop` and never edited here — a Deno upgrade
-is one change in core, which `deno-pin-sync.yml` copies back onto each PR.
-`./quality.sh` runs the check; it needs `python3` with PyYAML.
-
 A Rust workflow gets its toolchain and Cargo caches — `~/.cargo` and `target/`
 — from the composite action `.github/actions/rust-setup`; change the pin or the
 cache strategy there, not in the workflow. Pass `cache-key-suffix` to keep a new
